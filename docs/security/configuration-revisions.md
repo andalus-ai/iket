@@ -73,3 +73,18 @@ It is not a distributed revision database, and local filesystem access remains
 inside the trust boundary. Existing backup restore is retained for compatibility;
 revision restore is the preferred path when audit history and rollback
 checkpoints are required.
+
+
+## Configuration activation audit
+
+Management configuration changes now follow a durable pre-activation sequence:
+
+1. Validate the candidate configuration.
+2. Persist a candidate revision marked as pending.
+3. Append and sync a `pending` event to `.iket-admin/configuration-audit.jsonl`.
+4. Apply the candidate through the gateway runtime.
+5. Append and sync an `active` event, or a `failed` event if activation is rejected.
+
+If the candidate revision or pending audit event cannot be persisted, Iket does not attempt activation. The audit file and its parent directory are restricted to owner-only permissions (`0600` and `0700`). Events contain the action, revision ID, lifecycle status, UTC timestamp, before/after SHA-256 fingerprints, and optional change label/reference. They intentionally do not contain configuration values, request bodies, credentials, or arbitrary change summaries.
+
+The actor is currently recorded as `management-api`; per-user identity propagation is not yet wired through every management mutation path. A failure to append the final event after a successful runtime update is surfaced and logged as an audit-finalization failure; operators should reconcile the pending event with the live configuration fingerprint. This local JSONL log is not a tamper-proof remote audit service and does not provide cross-host aggregation or cryptographic chaining.
