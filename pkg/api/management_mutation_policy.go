@@ -356,7 +356,7 @@ func (api *ManagementAPI) applyManagedConfigChangeAfterPolicy(cfg *config.Config
 
 	// Persist the candidate snapshot and the pending audit event before changing
 	// live traffic. If either durable write fails, activation is not attempted.
-	revisionID, err := saveConfigRevision(action+"_pending", label, note, changeRef, map[string]interface{}{
+	revisionID, err := saveConfigRevision(action, label, note, changeRef, map[string]interface{}{
 		"lifecycle": "pending",
 		"summary":   summary,
 	}, cfg)
