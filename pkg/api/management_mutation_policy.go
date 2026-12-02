@@ -340,21 +340,72 @@ func (api *ManagementAPI) applyManagedConfigChange(cfg *config.Config, action, l
 }
 
 func (api *ManagementAPI) applyManagedConfigChangeAfterPolicy(cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
-	if err := api.gateway.UpdateConfig(cfg); err != nil {
-		return err
+	if cfg == nil {
+		return fmt.Errorf("configuration candidate is nil")
 	}
-	revisionID, err := saveConfigRevision(action, label, note, changeRef, summary, cfg)
+	current := api.gateway.GetConfig()
+	beforeHash, err := configFingerprint(current)
 	if err != nil {
-		api.logger.Warn("Configuration updated but failed to record revision",
-			logging.String("action", action),
-			logging.Error(err),
-		)
-		return nil
+		return fmt.Errorf("fingerprint active configuration: %w", err)
 	}
-	api.logger.Info("Configuration revision recorded",
-		logging.String("action", action),
-		logging.String("revision_id", revisionID),
-	)
+	afterHash, err := configFingerprint(cfg)
+	if err != nil {
+		return fmt.Errorf("fingerprint candidate configuration: %w", err)
+	}
+
+	// Persist the candidate snapshot and the pending audit event before changing
+	// live traffic. If either durable write fails, activation is not attempted.
+	revisionID, err := saveConfigRevision(action+"_pending", label, note, changeRef, map[string]interface{}{
+		"lifecycle": "pending",
+		"summary":   summary,
+	}, cfg)
+	if err != nil {
+		return fmt.Errorf("persist candidate revision before activation: %w", err)
+	}
+	event := configActivationAuditEvent{
+		RevisionID: revisionID,
+		Action: action,
+		Actor: "management-api",
+		Status: "pending",
+		BeforeHash: beforeHash,
+		AfterHash: afterHash,
+		Label: strings.TrimSpace(label),
+		ChangeRef: strings.TrimSpace(changeRef),
+		OccurredAt: time.Now().UTC(),
+	}
+	if err := appendConfigActivationAudit(event); err != nil {
+		return fmt.Errorf("persist pending configuration audit event: %w", err)
+	}
+
+	if err := api.gateway.UpdateConfig(cfg); err != nil {
+		event.Status = "failed"
+		event.Error = "configuration activation failed"
+		event.OccurredAt = time.Now().UTC()
+		if auditErr := appendConfigActivationAudit(event); auditErr != nil {
+			return fmt.Errorf("activate configuration: %v; persist failure audit: %w", err, auditErr)
+		}
+		return fmt.Errorf("activate configuration: %w", err)
+	}
+
+	event.Status = "active"
+	event.OccurredAt = time.Now().UTC()
+	if err := appendConfigActivationAudit(event); err != nil {
+		if api.logger != nil {
+			api.logger.Error("Configuration activated but final audit event could not be persisted", err,
+				logging.String("action", action),
+				logging.String("revision_id", revisionID),
+			)
+		}
+		return fmt.Errorf("configuration activated but final audit event could not be persisted: %w", err)
+	}
+	if api.logger != nil {
+		api.logger.Info("Configuration activated",
+			logging.String("action", action),
+			logging.String("revision_id", revisionID),
+			logging.String("before_hash", beforeHash),
+			logging.String("after_hash", afterHash),
+		)
+	}
 	return nil
 }
 
