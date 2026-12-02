@@ -344,11 +344,11 @@ func (api *ManagementAPI) applyManagedConfigChangeAfterPolicy(cfg *config.Config
 		return fmt.Errorf("configuration candidate is nil")
 	}
 	current := api.gateway.GetConfig()
-	beforeHash, err := configFingerprint(current)
+	beforeHash, err := configETag(current)
 	if err != nil {
 		return fmt.Errorf("fingerprint active configuration: %w", err)
 	}
-	afterHash, err := configFingerprint(cfg)
+	afterHash, err := configETag(cfg)
 	if err != nil {
 		return fmt.Errorf("fingerprint candidate configuration: %w", err)
 	}
