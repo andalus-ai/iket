@@ -2,12 +2,13 @@ package api
 
 import (
 	"fmt"
-	"github.com/bhangun/iket/pkg/config"
-	coreerrors "github.com/bhangun/iket/pkg/core/errors"
-	"github.com/bhangun/iket/pkg/logging"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/bhangun/iket/pkg/config"
+	coreerrors "github.com/bhangun/iket/pkg/core/errors"
+	"github.com/bhangun/iket/pkg/logging"
 )
 
 func (api *ManagementAPI) enforceProposalSchedule(action string, notBefore time.Time) error {
