@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -70,4 +72,18 @@ func appendConfigActivationAudit(event configActivationAuditEvent) error {
 		return fmt.Errorf("sync configuration audit log: %w", err)
 	}
 	return nil
+}
+
+
+// configFingerprint returns the SHA-256 hex digest used by revision snapshots.
+func configFingerprint(cfg interface{}) (string, error) {
+	if cfg == nil {
+		return "", fmt.Errorf("configuration is nil")
+	}
+	payload, err := json.Marshal(cfg)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:]), nil
 }
