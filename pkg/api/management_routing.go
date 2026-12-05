@@ -118,6 +118,7 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 
 	// Configuration audit history (admin-only).
 	v1.HandleFunc("/configuration-audit", api.listConfigurationAudit).Methods("GET")
+	v1.HandleFunc("/configuration-audit/verify", api.verifyConfigurationAudit).Methods("GET")
 
 	// Backup & restore
 	v1.HandleFunc("/backup", api.createBackup).Methods("POST")
