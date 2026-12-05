@@ -334,13 +334,25 @@ func (api *ManagementAPI) enforceMutationPolicy(action, label, note, changeRef s
 }
 
 func (api *ManagementAPI) applyManagedConfigChange(cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
+	return api.applyManagedConfigChangeAsActor(unknownManagementActor, cfg, action, label, note, changeRef, summary)
+}
+
+func (api *ManagementAPI) applyManagedConfigChangeForRequest(r *http.Request, cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
+	return api.applyManagedConfigChangeAsActor(managementActorFromRequest(r), cfg, action, label, note, changeRef, summary)
+}
+
+func (api *ManagementAPI) applyManagedConfigChangeAsActor(actor string, cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
 	if err := api.enforceMutationPolicy(action, label, note, changeRef); err != nil {
 		return err
 	}
-	return api.applyManagedConfigChangeAfterPolicy(cfg, action, label, note, changeRef, summary)
+	return api.applyManagedConfigChangeAfterPolicyAsActor(actor, cfg, action, label, note, changeRef, summary)
 }
 
 func (api *ManagementAPI) applyManagedConfigChangeAfterPolicy(cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
+	return api.applyManagedConfigChangeAfterPolicyAsActor(unknownManagementActor, cfg, action, label, note, changeRef, summary)
+}
+
+func (api *ManagementAPI) applyManagedConfigChangeAfterPolicyAsActor(actor string, cfg *config.Config, action, label, note, changeRef string, summary map[string]interface{}) error {
 	if cfg == nil {
 		return fmt.Errorf("configuration candidate is nil")
 	}
@@ -366,7 +378,7 @@ func (api *ManagementAPI) applyManagedConfigChangeAfterPolicy(cfg *config.Config
 	event := configActivationAuditEvent{
 		RevisionID: revisionID,
 		Action: action,
-		Actor: "management-api",
+		Actor: strings.TrimSpace(actor),
 		Status: "pending",
 		BeforeHash: beforeHash,
 		AfterHash: afterHash,

@@ -217,7 +217,7 @@ func (api *ManagementAPI) updateGatewayConfig(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := api.applyManagedConfigChange(simCfg, "gateway_config_"+strategy, label, note, changeRef, summary); err != nil {
+	if err := api.applyManagedConfigChangeForRequest(r, simCfg, "gateway_config_"+strategy, label, note, changeRef, summary); err != nil {
 		api.writeManagedError(w, managedConfigError("Failed to update configuration", err), http.StatusInternalServerError)
 		return
 	}
