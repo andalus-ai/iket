@@ -54,6 +54,17 @@ func CommitVerifiedSegment(ctx context.Context, store CheckpointStore, signer Ma
 	if sourceOffset <= 0 {
 		return SignedCheckpoint{}, fmt.Errorf("%w: source offset must be positive", ErrCheckpointRollback)
 	}
+	if now.IsZero() {
+		return SignedCheckpoint{}, fmt.Errorf("%w: checkpoint timestamp is required", ErrInvalidArchive)
+	}
+	if initialEventHash != "" {
+		if len(initialEventHash) != 64 {
+			return SignedCheckpoint{}, fmt.Errorf("%w: trusted initial event anchor must be a SHA-256 digest", ErrInvalidArchive)
+		}
+		if _, err := hex.DecodeString(initialEventHash); err != nil {
+			return SignedCheckpoint{}, fmt.Errorf("%w: trusted initial event anchor is invalid", ErrInvalidArchive)
+		}
+	}
 	current, err := store.Load(ctx)
 	if errors.Is(err, ErrNoCheckpoint) {
 		if expectedGeneration != 0 {
