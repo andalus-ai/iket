@@ -12,36 +12,46 @@ import (
 const ( defaultConfigAuditLimit = 100; maxConfigAuditLimit = 1000 )
 
 func verifyConfigurationAuditChain() (map[string]interface{}, error) {
- events, err := readConfigActivationAuditRaw()
- if err != nil { return nil, err }
- previous := ""
- legacy := 0
- chained := false
- for i, event := range events {
-  if event.EventHash == "" {
-   // Legacy records are accepted only as a contiguous prefix. Allowing an
-   // unhashed record after the chain starts would permit undetected insertion.
-   if chained {
-    return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"legacy_event_after_chain_start","legacy_events":legacy}, nil
-   }
-   legacy++
-   calculated, hashErr := auditEventHash(event)
-   if hashErr != nil { return nil, hashErr }
-   previous = calculated
-   continue
-  }
-  chained = true
-  if event.PreviousEventHash != previous {
-   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"previous_event_hash_mismatch","legacy_events":legacy}, nil
-  }
-  calculated, hashErr := auditEventHash(event)
-  if hashErr != nil { return nil, hashErr }
-  if calculated != event.EventHash {
-   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"event_hash_mismatch","legacy_events":legacy}, nil
-  }
-  previous = event.EventHash
- }
- return map[string]interface{}{"valid":true,"checked_events":len(events),"legacy_events":legacy,"head_hash":previous}, nil
+	events, err := readConfigActivationAuditRaw()
+	if err != nil {
+		return nil, err
+	}
+	return verifyConfigurationAuditEvents(events)
+}
+
+func verifyConfigurationAuditEvents(events []configActivationAuditEvent) (map[string]interface{}, error) {
+	previous := ""
+	legacy := 0
+	chained := false
+	for i, event := range events {
+		if event.EventHash == "" {
+			// Legacy records are accepted only as a contiguous prefix. Allowing an
+			// unhashed record after the chain starts would permit undetected insertion.
+			if chained {
+				return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "legacy_event_after_chain_start", "legacy_events": legacy}, nil
+			}
+			legacy++
+			calculated, hashErr := auditEventHash(event)
+			if hashErr != nil {
+				return nil, hashErr
+			}
+			previous = calculated
+			continue
+		}
+		chained = true
+		if event.PreviousEventHash != previous {
+			return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "previous_event_hash_mismatch", "legacy_events": legacy}, nil
+		}
+		calculated, hashErr := auditEventHash(event)
+		if hashErr != nil {
+			return nil, hashErr
+		}
+		if calculated != event.EventHash {
+			return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "event_hash_mismatch", "legacy_events": legacy}, nil
+		}
+		previous = event.EventHash
+	}
+	return map[string]interface{}{"valid": true, "checked_events": len(events), "legacy_events": legacy, "head_hash": previous}, nil
 }
 
 func (api *ManagementAPI) verifyConfigurationAudit(w http.ResponseWriter, r *http.Request) {
