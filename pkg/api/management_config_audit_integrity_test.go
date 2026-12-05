@@ -149,3 +149,17 @@ func TestConfigurationAuditRejectsLegacyRecordAfterChainStarts(t *testing.T) {
 		t.Fatalf("expected inserted legacy event to be rejected: %#v (initial chain events: %d)", result, len(events))
 	}
 }
+
+
+func TestConfigurationAuditRejectsValidJSONWithoutRecordTerminator(t *testing.T) {
+	withAuditTestDirectory(t)
+	payload, err := json.Marshal(configActivationAuditEvent{
+		RevisionID: "rev-uncommitted", Action: "test", Status: "active",
+	})
+	if err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Dir(configActivationAuditPath()), 0700); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(configActivationAuditPath(), payload, 0600); err != nil { t.Fatal(err) }
+	if _, err := readConfigActivationAuditRaw(); err == nil {
+		t.Fatal("expected record without newline terminator to be rejected")
+	}
+}
