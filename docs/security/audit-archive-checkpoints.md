@@ -45,9 +45,11 @@ to establish an explicit starting point when migrating an existing audit log.
 ## Local file durability
 
 `FileCheckpointStore` writes to a temporary file in the same directory,
-restricts the file to mode 0600, fsyncs the file, atomically renames it over the
-checkpoint, and fsyncs the containing directory. A process lock serializes
-read/compare/write operations on Unix. On non-Unix platforms, the current
+requires a dedicated parent directory with no group/other permissions, restricts
+the checkpoint and lock files to mode 0600, rejects symlinked checkpoint/lock
+paths, fsyncs the file, atomically renames it over the checkpoint, and fsyncs
+the containing directory. A process lock serializes read/compare/write
+operations on Unix. On non-Unix platforms, the current
 fallback only serializes goroutines within the process; deployments requiring
 multiple processes must provide a platform-specific lock implementation or use
 a single checkpoint writer.
