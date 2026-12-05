@@ -81,6 +81,7 @@ func isManagementAdminPath(path string) bool {
 		"/clients",
 		"/backup",
 		"/revisions", // revision records contain complete configuration snapshots, including secrets
+		"/configuration-audit", // audit metadata is restricted to administrators
 		"/extensions",
 		"/plugins", // plugin configuration and lifecycle can execute privileged code
 	} {
