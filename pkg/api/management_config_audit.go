@@ -84,6 +84,19 @@ func readConfigActivationAuditRawUnlocked() ([]configActivationAuditEvent, error
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("read configuration audit log (record exceeds %d bytes or I/O failed): %w", maxConfigAuditRecordBytes, err)
 	}
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat configuration audit log: %w", err)
+	}
+	if info.Size() > 0 {
+		var last [1]byte
+		if _, err := file.ReadAt(last[:], info.Size()-1); err != nil {
+			return nil, fmt.Errorf("inspect configuration audit log tail: %w", err)
+		}
+		if last[0] != '\\n' {
+			return nil, fmt.Errorf("configuration audit log ends with an incomplete record (missing newline)")
+		}
+	}
 	return events, nil
 }
 
