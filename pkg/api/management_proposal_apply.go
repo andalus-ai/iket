@@ -17,7 +17,7 @@ func (api *ManagementAPI) applyProposal(w http.ResponseWriter, r *http.Request) 
 	}
 	reviewer, reviewNote := proposalReviewMetadataFromRequest(r, record)
 	label, note, changeRef := proposalMetadataFromRequest(r, record)
-	result, statusCode, err := api.applyProposalRecord(record, reviewer, reviewNote, label, note, changeRef)
+	result, statusCode, err := api.applyProposalRecordAsActor(record, reviewer, reviewNote, label, note, changeRef, managementActorFromRequest(r))
 	if err != nil {
 		api.writeManagedError(w, err, statusCode)
 		return
@@ -30,6 +30,10 @@ func (api *ManagementAPI) applyProposal(w http.ResponseWriter, r *http.Request) 
 }
 
 func (api *ManagementAPI) applyProposalRecord(record *configProposalRecord, reviewer, reviewNote, label, note, changeRef string) (map[string]interface{}, int, error) {
+	return api.applyProposalRecordAsActor(record, reviewer, reviewNote, label, note, changeRef, unknownManagementActor)
+}
+
+func (api *ManagementAPI) applyProposalRecordAsActor(record *configProposalRecord, reviewer, reviewNote, label, note, changeRef, actor string) (map[string]interface{}, int, error) {
 	if record.Status != "pending" && record.Status != "approved" {
 		return nil, http.StatusConflict, managedProposalConflict(fmt.Sprintf("Proposal is already %s", record.Status), nil)
 	}
@@ -88,7 +92,7 @@ func (api *ManagementAPI) applyProposalRecord(record *configProposalRecord, revi
 			return nil, http.StatusBadRequest, managedCanaryConfigError("Failed to build canary apply config", cloneErr)
 		}
 	}
-	if err := api.applyManagedConfigChange(applyCfg, record.Action, label, note, changeRef, applySummary); err != nil {
+	if err := api.applyManagedConfigChangeAsActor(actor, applyCfg, record.Action, label, note, changeRef, applySummary); err != nil {
 		return nil, http.StatusInternalServerError, managedProposalConflict("Failed to apply proposal", err)
 	}
 	if hasProposalCanaryPlan(record) {
