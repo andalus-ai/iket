@@ -16,16 +16,21 @@ func verifyConfigurationAuditChain() (map[string]interface{}, error) {
  if err != nil { return nil, err }
  previous := ""
  legacy := 0
+ chained := false
  for i, event := range events {
   if event.EventHash == "" {
-   // Pre-chain records are accepted as legacy anchors. Their content still
-   // anchors the first chained event, but historical edits cannot be proven.
+   // Legacy records are accepted only as a contiguous prefix. Allowing an
+   // unhashed record after the chain starts would permit undetected insertion.
+   if chained {
+    return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"legacy_event_after_chain_start","legacy_events":legacy}, nil
+   }
    legacy++
    calculated, hashErr := auditEventHash(event)
    if hashErr != nil { return nil, hashErr }
    previous = calculated
    continue
   }
+  chained = true
   if event.PreviousEventHash != previous {
    return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"previous_event_hash_mismatch","legacy_events":legacy}, nil
   }
