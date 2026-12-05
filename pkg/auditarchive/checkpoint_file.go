@@ -33,10 +33,9 @@ func (s *FileCheckpointStore) Load(ctx context.Context) (SignedCheckpoint, error
 	var result SignedCheckpoint
 	err := withArchiveCheckpointLock(s.path, func() error {
 		if err := ctx.Err(); err != nil { return err }
-		data, err := os.ReadFile(s.path)
+		data, err := readCheckpointFile(s.path)
 		if errors.Is(err, os.ErrNotExist) { return ErrNoCheckpoint }
 		if err != nil { return fmt.Errorf("read archive checkpoint: %w", err) }
-		if len(data) == 0 || len(data) > 64*1024 { return fmt.Errorf("%w: checkpoint file size is invalid", ErrInvalidArchive) }
 		if err := json.Unmarshal(data, &result); err != nil { return fmt.Errorf("%w: decode checkpoint: %v", ErrInvalidArchive, err) }
 		return nil
 	})
@@ -53,7 +52,7 @@ func (s *FileCheckpointStore) CompareAndSwap(ctx context.Context, expectedGenera
 	return withArchiveCheckpointLock(s.path, func() error {
 		if err := ctx.Err(); err != nil { return err }
 		currentGeneration := uint64(0)
-		currentBytes, readErr := os.ReadFile(s.path)
+		currentBytes, readErr := readCheckpointFile(s.path)
 		if readErr == nil {
 			var current SignedCheckpoint
 			if err := json.Unmarshal(currentBytes, &current); err != nil { return fmt.Errorf("%w: decode existing checkpoint: %v", ErrInvalidArchive, err) }
@@ -65,7 +64,6 @@ func (s *FileCheckpointStore) CompareAndSwap(ctx context.Context, expectedGenera
 		if next.Checkpoint.Generation != expectedGeneration+1 { return ErrCheckpointConflict }
 		dir := filepath.Dir(s.path)
 		if err := os.MkdirAll(dir, 0700); err != nil { return fmt.Errorf("create checkpoint directory: %w", err) }
-		if err := os.Chmod(dir, 0700); err != nil { return fmt.Errorf("restrict checkpoint directory: %w", err) }
 		if info, err := os.Lstat(s.path); err == nil && !info.Mode().IsRegular() {
 			return errors.New("archive checkpoint path must be a regular file")
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -86,4 +84,16 @@ func (s *FileCheckpointStore) CompareAndSwap(ctx context.Context, expectedGenera
 		if err := directory.Sync(); err != nil { return fmt.Errorf("sync checkpoint directory: %w", err) }
 		return nil
 	})
+}
+
+func readCheckpointFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil { return nil, err }
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("archive checkpoint path must be a regular file")
+	}
+	if info.Size() <= 0 || info.Size() > 64*1024 {
+		return nil, fmt.Errorf("%w: checkpoint file size is invalid", ErrInvalidArchive)
+	}
+	return os.ReadFile(path)
 }
