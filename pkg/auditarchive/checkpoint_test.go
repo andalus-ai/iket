@@ -3,8 +3,6 @@ package auditarchive
 import (
 	"context"
 	"encoding/json"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,8 +10,6 @@ import (
 	"testing"
 	"time"
 )
-
-func sha256Sum(payload []byte) string { sum := sha256.Sum256(payload); return hex.EncodeToString(sum[:]) }
 
 func checkpointTestSigner() HMACSigner {
 	return HMACSigner{Key: []byte("0123456789abcdef0123456789abcdef")}
@@ -51,10 +47,11 @@ func TestCommitVerifiedSegmentRequiresCrossSegmentContinuity(t *testing.T) {
 	nextEvents := auditTestEvent(first.Manifest.Manifest.LastEventHash, created)
 	second, err := Build(ctx, "segment-2", created, firstCheckpoint.Checkpoint.ManifestSHA256, nextEvents, signer)
 	if err != nil { t.Fatal(err) }
-	if _, err := CommitVerifiedSegment(ctx, store, signer, 1, second, 200, "", created); err != nil { t.Fatal(err) }
+	secondCheckpoint, err := CommitVerifiedSegment(ctx, store, signer, 1, second, 200, "", created)
+	if err != nil { t.Fatal(err) }
 
 	brokenEvents := auditTestEvent("wrong-anchor", created.Add(time.Second))
-	broken, err := Build(ctx, "segment-3", created.Add(time.Second), firstCheckpoint.Checkpoint.ManifestSHA256, brokenEvents, signer)
+	broken, err := Build(ctx, "segment-3", created.Add(time.Second), secondCheckpoint.Checkpoint.ManifestSHA256, brokenEvents, signer)
 	if err != nil { t.Fatal(err) }
 	if _, err := CommitVerifiedSegment(ctx, store, signer, 2, broken, 300, "", created); !errors.Is(err, ErrInvalidArchive) {
 		t.Fatalf("expected chain continuity rejection, got %v", err)
@@ -102,9 +99,14 @@ func TestFileCheckpointStoreCompareAndSwapSerializesWriters(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	ctx := context.Background()
 	signer := checkpointTestSigner()
-	segment := testArchiveSegment(t)
-	signed, err := CommitVerifiedSegment(ctx, store, signer, 0, segment, 100, "", time.Now())
+	first := testArchiveSegment(t)
+	firstCheckpoint, err := CommitVerifiedSegment(ctx, store, signer, 0, first, 100, "", time.Now())
 	if err != nil { t.Fatal(err) }
+	created := time.Now().UTC().Add(time.Second)
+	secondEvents := auditTestEvent(first.Manifest.Manifest.LastEventHash, created)
+	second, err := Build(ctx, "segment-2", created, firstCheckpoint.Checkpoint.ManifestSHA256, secondEvents, signer)
+	if err != nil { t.Fatal(err) }
+
 	var wg sync.WaitGroup
 	successes := 0
 	var mu sync.Mutex
@@ -112,12 +114,15 @@ func TestFileCheckpointStoreCompareAndSwapSerializesWriters(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			err := store.CompareAndSwap(ctx, 1, signed)
+			_, err := CommitVerifiedSegment(ctx, store, signer, 1, second, 200, "", created)
 			if err == nil { mu.Lock(); successes++; mu.Unlock() }
 		}()
 	}
 	wg.Wait()
-	if successes != 0 { t.Fatalf("unexpected stale checkpoint writes succeeded: %d", successes) }
+	if successes != 1 { t.Fatalf("successful concurrent checkpoint commits = %d, want 1", successes) }
+	loaded, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	if loaded.Checkpoint.Generation != 2 { t.Fatalf("final generation = %d, want 2", loaded.Checkpoint.Generation) }
 }
 
 func TestFileCheckpointStoreRejectsNonRegularCheckpoint(t *testing.T) {
