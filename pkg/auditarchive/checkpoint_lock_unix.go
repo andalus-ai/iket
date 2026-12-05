@@ -14,7 +14,7 @@ func withArchiveCheckpointLock(path string, fn func() error) error {
 	info, err := os.Stat(dir)
 	if err != nil { return err }
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 { return os.ErrPermission }
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if err != nil { return err }
 	defer lock.Close()
 	if err := lock.Chmod(0600); err != nil { return err }
