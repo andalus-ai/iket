@@ -87,7 +87,7 @@ func (s *S3Store) objectURL(key string) (*url.URL, error) {
 }
 
 func (s *S3Store) PutIfAbsent(ctx context.Context, key string, body io.Reader, size int64, metadata map[string]string) error {
-	if size < 0 || size > MaxSegmentBytes+1<<20 { return errors.New("S3 archive object size is outside the allowed range") }
+	if size < 0 || size > MaxSegmentBytes+(1<<20) { return errors.New("S3 archive object size is outside the allowed range") }
 	payload, err := io.ReadAll(io.LimitReader(body, size+1))
 	if err != nil { return fmt.Errorf("read S3 archive object: %w",err) }
 	if int64(len(payload)) != size { return fmt.Errorf("S3 archive object size mismatch: expected %d, got %d",size,len(payload)) }
