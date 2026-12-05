@@ -1,12 +1,8 @@
 package api
 
 import (
- "bufio"
- "encoding/json"
- "errors"
  "fmt"
  "net/http"
- "os"
  "sort"
  "strconv"
  "strings"
@@ -16,31 +12,46 @@ import (
 const ( defaultConfigAuditLimit = 100; maxConfigAuditLimit = 1000 )
 
 func verifyConfigurationAuditChain() (map[string]interface{}, error) {
- events, err := readConfigActivationAuditRaw()
- if err != nil { return nil, err }
- previous := ""
- legacy := 0
- for i, event := range events {
-  if event.EventHash == "" {
-   // Pre-chain records are accepted as legacy anchors. Their content still
-   // anchors the first chained event, but historical edits cannot be proven.
-   legacy++
-   calculated, hashErr := auditEventHash(event)
-   if hashErr != nil { return nil, hashErr }
-   previous = calculated
-   continue
-  }
-  if event.PreviousEventHash != previous {
-   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"previous_event_hash_mismatch","legacy_events":legacy}, nil
-  }
-  calculated, hashErr := auditEventHash(event)
-  if hashErr != nil { return nil, hashErr }
-  if calculated != event.EventHash {
-   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"event_hash_mismatch","legacy_events":legacy}, nil
-  }
-  previous = event.EventHash
- }
- return map[string]interface{}{"valid":true,"checked_events":len(events),"legacy_events":legacy,"head_hash":previous}, nil
+	events, err := readConfigActivationAuditRaw()
+	if err != nil {
+		return nil, err
+	}
+	return verifyConfigurationAuditEvents(events)
+}
+
+func verifyConfigurationAuditEvents(events []configActivationAuditEvent) (map[string]interface{}, error) {
+	previous := ""
+	legacy := 0
+	chained := false
+	for i, event := range events {
+		if event.EventHash == "" {
+			// Legacy records are accepted only as a contiguous prefix. Allowing an
+			// unhashed record after the chain starts would permit undetected insertion.
+			if chained {
+				return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "legacy_event_after_chain_start", "legacy_events": legacy}, nil
+			}
+			legacy++
+			calculated, hashErr := auditEventHash(event)
+			if hashErr != nil {
+				return nil, hashErr
+			}
+			previous = calculated
+			continue
+		}
+		chained = true
+		if event.PreviousEventHash != previous {
+			return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "previous_event_hash_mismatch", "legacy_events": legacy}, nil
+		}
+		calculated, hashErr := auditEventHash(event)
+		if hashErr != nil {
+			return nil, hashErr
+		}
+		if calculated != event.EventHash {
+			return map[string]interface{}{"valid": false, "checked_events": i + 1, "invalid_event": i + 1, "reason": "event_hash_mismatch", "legacy_events": legacy}, nil
+		}
+		previous = event.EventHash
+	}
+	return map[string]interface{}{"valid": true, "checked_events": len(events), "legacy_events": legacy, "head_hash": previous}, nil
 }
 
 func (api *ManagementAPI) verifyConfigurationAudit(w http.ResponseWriter, r *http.Request) {
@@ -61,17 +72,17 @@ func (api *ManagementAPI) listConfigurationAudit(w http.ResponseWriter,r *http.R
  api.writeJSON(w,map[string]interface{}{"events":filtered,"pagination":map[string]interface{}{"total":total,"limit":limit,"offset":offset}})
 }
 
-func readConfigActivationAudit() ([]configActivationAuditEvent,error) {
- file,err:=os.Open(configActivationAuditPath())
- if err!=nil { if errors.Is(err,os.ErrNotExist) {return []configActivationAuditEvent{},nil}; return nil,fmt.Errorf("open configuration audit log: %w",err) }
- defer file.Close()
- events:=make([]configActivationAuditEvent,0)
- scanner:=bufio.NewScanner(file); scanner.Buffer(make([]byte,64*1024),1024*1024)
- for line:=1; scanner.Scan(); line++ { var event configActivationAuditEvent; if err:=json.Unmarshal(scanner.Bytes(),&event);err!=nil{return nil,fmt.Errorf("decode configuration audit event on line %d: %w",line,err)}; events=append(events,event) }
- if err:=scanner.Err();err!=nil{return nil,fmt.Errorf("read configuration audit log: %w",err)}
- sort.SliceStable(events,func(i,j int)bool{return events[i].OccurredAt.After(events[j].OccurredAt)})
- return events,nil
+func readConfigActivationAudit() ([]configActivationAuditEvent, error) {
+	events, err := readConfigActivationAuditRaw()
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(events, func(i, j int) bool {
+		return events[i].OccurredAt.After(events[j].OccurredAt)
+	})
+	return events, nil
 }
+
 func filterConfigActivationAudit(events []configActivationAuditEvent,query map[string][]string)([]configActivationAuditEvent,error) {
  status:=strings.ToLower(strings.TrimSpace(firstQueryValue(query,"status"))); action:=strings.TrimSpace(firstQueryValue(query,"action")); revisionID:=strings.TrimSpace(firstQueryValue(query,"revision_id"))
  since,err:=parseAuditTime(firstQueryValue(query,"since"));if err!=nil{return nil,fmt.Errorf("invalid since timestamp: %w",err)}
