@@ -116,6 +116,9 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 	v1.HandleFunc("/enrollment/tokens", api.listEnrollmentTokens).Methods("GET")
 	v1.HandleFunc("/enrollment/tokens/{id}", api.revokeEnrollmentToken).Methods("DELETE")
 
+	// Configuration audit history (admin-only).
+	v1.HandleFunc("/configuration-audit", api.listConfigurationAudit).Methods("GET")
+
 	// Backup & restore
 	v1.HandleFunc("/backup", api.createBackup).Methods("POST")
 	v1.HandleFunc("/backup", api.listBackups).Methods("GET")

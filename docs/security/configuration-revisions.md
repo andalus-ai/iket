@@ -88,3 +88,12 @@ Management configuration changes now follow a durable pre-activation sequence:
 If the candidate revision or pending audit event cannot be persisted, Iket does not attempt activation. The audit file and its parent directory are restricted to owner-only permissions (`0600` and `0700`). Events contain the action, revision ID, lifecycle status, UTC timestamp, before/after SHA-256 fingerprints, and optional change label/reference. They intentionally do not contain configuration values, request bodies, credentials, or arbitrary change summaries.
 
 The actor is currently recorded as `management-api`; per-user identity propagation is not yet wired through every management mutation path. A failure to append the final event after a successful runtime update is surfaced and logged as an audit-finalization failure; operators should reconcile the pending event with the live configuration fingerprint. This local JSONL log is not a tamper-proof remote audit service and does not provide cross-host aggregation or cryptographic chaining.
+
+
+## Configuration audit API
+
+GET /api/v1/configuration-audit returns configuration activation lifecycle events, newest first. The endpoint is admin-only because audit metadata can reveal operational change activity.
+
+Query parameters: status (pending, active, failed, rolled_back), action, revision_id, since and until (inclusive RFC 3339 timestamps), limit (1–1000, default 100), and offset (default 0). The response contains events and pagination metadata (total, limit, offset). Invalid timestamps, reversed time ranges, and invalid pagination return HTTP 400. A malformed JSONL record fails the request with HTTP 500 rather than silently hiding incomplete audit history.
+
+The endpoint exposes only metadata already stored in the local JSONL audit log. Actor identity remains management-api until request-principal propagation is completed in a later slice.
