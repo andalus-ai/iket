@@ -123,3 +123,29 @@ func TestConfigurationAuditRefusesAppendAfterTampering(t *testing.T) {
 		t.Fatal("append must fail closed when the previous event hash is invalid")
 	}
 }
+
+
+func TestConfigurationAuditRejectsLegacyRecordAfterChainStarts(t *testing.T) {
+	withAuditTestDirectory(t)
+	if err := appendConfigActivationAudit(configActivationAuditEvent{
+		RevisionID: "rev-chained", Action: "test", Status: "active",
+	}); err != nil { t.Fatal(err) }
+	events, err := readConfigActivationAuditRaw()
+	if err != nil { t.Fatal(err) }
+	legacy := configActivationAuditEvent{
+		RevisionID: "rev-injected-legacy", Action: "test", Status: "active",
+		OccurredAt: time.Now().UTC(),
+	}
+	payload, err := json.Marshal(legacy)
+	if err != nil { t.Fatal(err) }
+	file, err := os.OpenFile(configActivationAuditPath(), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil { t.Fatal(err) }
+	if _, err := file.Write(append(payload, '\\n')); err != nil { t.Fatal(err) }
+	if err := file.Close(); err != nil { t.Fatal(err) }
+
+	result, err := verifyConfigurationAuditChain()
+	if err != nil { t.Fatal(err) }
+	if result["valid"] != false || result["reason"] != "legacy_event_after_chain_start" {
+		t.Fatalf("expected inserted legacy event to be rejected: %#v (initial chain events: %d)", result, len(events))
+	}
+}
