@@ -15,6 +15,40 @@ import (
 
 const ( defaultConfigAuditLimit = 100; maxConfigAuditLimit = 1000 )
 
+func verifyConfigurationAuditChain() (map[string]interface{}, error) {
+ events, err := readConfigActivationAuditRaw()
+ if err != nil { return nil, err }
+ previous := ""
+ legacy := 0
+ for i, event := range events {
+  if event.EventHash == "" {
+   // Pre-chain records are accepted as legacy anchors. Their content still
+   // anchors the first chained event, but historical edits cannot be proven.
+   legacy++
+   calculated, hashErr := auditEventHash(event)
+   if hashErr != nil { return nil, hashErr }
+   previous = calculated
+   continue
+  }
+  if event.PreviousEventHash != previous {
+   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"previous_event_hash_mismatch","legacy_events":legacy}, nil
+  }
+  calculated, hashErr := auditEventHash(event)
+  if hashErr != nil { return nil, hashErr }
+  if calculated != event.EventHash {
+   return map[string]interface{}{"valid":false,"checked_events":i+1,"invalid_event":i+1,"reason":"event_hash_mismatch","legacy_events":legacy}, nil
+  }
+  previous = event.EventHash
+ }
+ return map[string]interface{}{"valid":true,"checked_events":len(events),"legacy_events":legacy,"head_hash":previous}, nil
+}
+
+func (api *ManagementAPI) verifyConfigurationAudit(w http.ResponseWriter, r *http.Request) {
+ result, err := verifyConfigurationAuditChain()
+ if err != nil { api.writeManagedError(w, managedConfigError("Failed to verify configuration audit history", err), http.StatusInternalServerError); return }
+ api.writeJSON(w, result)
+}
+
 func (api *ManagementAPI) listConfigurationAudit(w http.ResponseWriter,r *http.Request) {
  events,err:=readConfigActivationAudit()
  if err!=nil { api.writeManagedError(w,managedConfigError("Failed to read configuration audit history",err),http.StatusInternalServerError); return }
