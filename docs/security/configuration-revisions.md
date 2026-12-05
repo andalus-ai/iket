@@ -97,3 +97,10 @@ GET /api/v1/configuration-audit returns configuration activation lifecycle event
 Query parameters: status (pending, active, failed, rolled_back), action, revision_id, since and until (inclusive RFC 3339 timestamps), limit (1–1000, default 100), and offset (default 0). The response contains events and pagination metadata (total, limit, offset). Invalid timestamps, reversed time ranges, and invalid pagination return HTTP 400. A malformed JSONL record fails the request with HTTP 500 rather than silently hiding incomplete audit history.
 
 The endpoint exposes only metadata already stored in the local JSONL audit log. Actor identity remains management-api until request-principal propagation is completed in a later slice.
+
+
+## Audit integrity verification
+
+GET /api/v1/configuration-audit/verify checks the append-only event sequence using SHA-256 event hashes and previous-event links. A valid response includes valid=true, checked_events, legacy_events, and the current head_hash. An invalid response identifies the first invalid event index and reports whether the previous hash link or event content hash failed.
+
+Events written after hash chaining was introduced carry event_hash and previous_event_hash fields. Existing records without those fields are treated as legacy anchors so upgrades do not require deleting or rewriting audit history. The count of legacy records is returned explicitly because their historical integrity cannot be established retroactively. The hash chain is tamper-evident, not tamper-proof: an attacker able to rewrite the entire file can recompute the chain. Multi-process writers and remote immutable storage are future hardening work. Actor attribution remains the generic management-api value until the configuration mutation pipeline accepts and propagates request context end-to-end.
