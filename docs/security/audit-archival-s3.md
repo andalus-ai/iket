@@ -38,3 +38,13 @@ PutObject with If-None-Match: *. Some S3-compatible products or older versions
 may not implement conditional writes; such endpoints are not safe for this
 immutable adapter and must not be configured. Provider-side Object Lock/WORM
 retention should be enabled separately where available.
+
+## Verified upload helper
+
+ArchiveSegment implements the safe two-object publication sequence. It verifies
+the local segment, creates the immutable segment object, reads the object back,
+compares exact bytes and verifies its signed manifest, then publishes the
+manifest object as the commit marker. Retries are idempotent only when an
+existing object has byte-for-byte identical content. A conflicting object or
+unavailable read-back fails the operation; the manifest is not published
+before segment verification succeeds.
