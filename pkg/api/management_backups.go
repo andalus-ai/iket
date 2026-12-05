@@ -205,7 +205,7 @@ func (api *ManagementAPI) restoreRevision(w http.ResponseWriter, r *http.Request
 		"restored_from_revision": record.ID,
 		"original_action":        record.Action,
 	}
-	if err := api.applyManagedConfigChangeAfterPolicy(record.Config, "restore_revision", label, note, changeRef, summary); err != nil {
+	if err := api.applyManagedConfigChangeAfterPolicyAsActor(managementActorFromRequest(r), record.Config, "restore_revision", label, note, changeRef, summary); err != nil {
 		api.writeManagedError(w, managedConfigError("Failed to restore revision", err), http.StatusInternalServerError)
 		return
 	}

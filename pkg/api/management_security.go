@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -167,6 +168,9 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 				zap.String("path", r.URL.Path),
 			)
 		}
+		// Install the verified Basic Auth principal only after both mTLS and
+		// credential checks have succeeded. Never trust a caller-supplied actor header.
+		r = r.WithContext(context.WithValue(r.Context(), managementActorContextKey{}, username))
 		next.ServeHTTP(w, r)
 	})
 }
