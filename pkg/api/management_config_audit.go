@@ -118,6 +118,13 @@ func appendConfigActivationAudit(event configActivationAuditEvent) error {
 		if err != nil {
 			return fmt.Errorf("refuse to append to invalid audit history: %w", err)
 		}
+		integrity, err := verifyConfigurationAuditEvents(events)
+		if err != nil {
+			return fmt.Errorf("verify existing configuration audit history: %w", err)
+		}
+		if integrity["valid"] != true {
+			return fmt.Errorf("refuse to append: existing configuration audit chain is invalid (%v)", integrity["reason"])
+		}
 		if len(events) > 0 {
 			last := events[len(events)-1]
 			if last.EventHash != "" {
