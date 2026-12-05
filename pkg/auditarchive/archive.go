@@ -92,6 +92,9 @@ func verifyEventChain(events []byte) (int, string, string, error) {
 			return 0, "", "", fmt.Errorf("%w: decode event at line %d: %v", ErrInvalidArchive, i+1, err)
 		}
 		if event.EventHash == "" { return 0, "", "", fmt.Errorf("%w: event at line %d has no hash", ErrInvalidArchive, i+1) }
+		canonical, err := json.Marshal(event)
+		if err != nil { return 0, "", "", fmt.Errorf("%w: encode event at line %d: %v", ErrInvalidArchive, i+1, err) }
+		if !bytes.Equal(canonical, line) { return 0, "", "", fmt.Errorf("%w: event at line %d is not canonical audit JSON", ErrInvalidArchive, i+1) }
 		if i == 0 { firstPrevious = event.PreviousEventHash } else if event.PreviousEventHash != previous {
 			return 0, "", "", fmt.Errorf("%w: previous event hash mismatch at line %d", ErrInvalidArchive, i+1)
 		}
