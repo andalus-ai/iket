@@ -2,6 +2,8 @@ package api
 
 import (
  "encoding/json"
+	"fmt"
+	"sync"
  "os"
  "path/filepath"
  "testing"
@@ -50,4 +52,74 @@ func TestConfigurationAuditAcceptsLegacyRecordsAsUnverifiedAnchors(t *testing.T)
  if err:=appendConfigActivationAudit(configActivationAuditEvent{RevisionID:"rev-new",Action:"gateway_config_replace",Status:"pending"});err!=nil{t.Fatal(err)}
  result,err=verifyConfigurationAuditChain();if err!=nil{t.Fatal(err)}
  if result["valid"]!=true||result["checked_events"]!=2{t.Fatalf("expected chained event after legacy anchor: %#v",result)}
+}
+
+
+func TestConfigurationAuditConcurrentAppendsPreserveChain(t *testing.T) {
+	withAuditTestDirectory(t)
+	const writers = 24
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			errs <- appendConfigActivationAudit(configActivationAuditEvent{
+				RevisionID: fmt.Sprintf("rev-%d", i),
+				Action: "concurrent_test",
+				Actor: "test",
+				Status: "active",
+				OccurredAt: time.Now().UTC(),
+			})
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil { t.Fatal(err) }
+	}
+	result, err := verifyConfigurationAuditChain()
+	if err != nil { t.Fatal(err) }
+	if result["valid"] != true || result["checked_events"] != writers {
+		t.Fatalf("concurrent appends produced invalid chain: %#v", result)
+	}
+}
+
+func TestConfigurationAuditRejectsTruncatedTailAndDoesNotAppend(t *testing.T) {
+	withAuditTestDirectory(t)
+	if err := appendConfigActivationAudit(configActivationAuditEvent{
+		RevisionID: "rev-good", Action: "test", Status: "active",
+	}); err != nil { t.Fatal(err) }
+	file, err := os.OpenFile(configActivationAuditPath(), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil { t.Fatal(err) }
+	if _, err := file.WriteString("{\\"revision_id\\":"); err != nil { t.Fatal(err) }
+	if err := file.Close(); err != nil { t.Fatal(err) }
+
+	if _, err := readConfigActivationAuditRaw(); err == nil {
+		t.Fatal("expected truncated final record to be rejected")
+	}
+	if err := appendConfigActivationAudit(configActivationAuditEvent{
+		RevisionID: "rev-after-torn", Action: "test", Status: "active",
+	}); err == nil {
+		t.Fatal("append must fail closed when existing audit history is truncated")
+	}
+}
+
+func TestConfigurationAuditRefusesAppendAfterTampering(t *testing.T) {
+	withAuditTestDirectory(t)
+	if err := appendConfigActivationAudit(configActivationAuditEvent{
+		RevisionID: "rev-one", Action: "test", Actor: "alice", Status: "active",
+	}); err != nil { t.Fatal(err) }
+	events, err := readConfigActivationAuditRaw()
+	if err != nil { t.Fatal(err) }
+	events[0].Actor = "tampered"
+	payload, err := json.Marshal(events[0])
+	if err != nil { t.Fatal(err) }
+	if err := os.WriteFile(configActivationAuditPath(), append(payload, '\\n'), 0600); err != nil { t.Fatal(err) }
+
+	if err := appendConfigActivationAudit(configActivationAuditEvent{
+		RevisionID: "rev-two", Action: "test", Status: "active",
+	}); err == nil {
+		t.Fatal("append must fail closed when the previous event hash is invalid")
+	}
 }
