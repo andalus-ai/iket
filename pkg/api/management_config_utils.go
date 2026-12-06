@@ -1,8 +1,6 @@
 package api
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"github.com/bhangun/iket/pkg/config"
 	"strings"
@@ -20,14 +18,6 @@ func cloneConfig(cfg *config.Config) (*config.Config, error) {
 	return &cloned, nil
 }
 
-func configFingerprint(cfg *config.Config) (string, error) {
-	data, err := json.Marshal(cfg)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
-}
 
 func (api *ManagementAPI) buildProposalVerification(record *configProposalRecord) (map[string]interface{}, error) {
 	configHash, err := configFingerprint(record.Config)
