@@ -31,6 +31,9 @@ type ManagementAPI struct {
 	slaBreachEscalationState map[string]proposalQueueSLABreachEscalationState
 	limitClassAlertIncidentState map[string]gatewayLimitClassAlertIncidentState
 	limitAlertIncidentState map[string]gatewayLimitAlertIncidentState
+	lastLimitClassSnoozeNotificationAt time.Time
+	lastLimitClassSnoozeNotificationChecksum string
+	limitClassSnoozeStageState map[string]gatewayLimitClassSnoozeStateSnapshot
 	lastReload               time.Time
 	startedAt                time.Time
 }
@@ -49,6 +52,7 @@ func NewManagementAPI(gateway *runtime.Gateway, logger *logging.Logger, registry
 		slaBreachEscalationState: make(map[string]proposalQueueSLABreachEscalationState),
 		limitClassAlertIncidentState: make(map[string]gatewayLimitClassAlertIncidentState),
 		limitAlertIncidentState: make(map[string]gatewayLimitAlertIncidentState),
+		limitClassSnoozeStageState: make(map[string]gatewayLimitClassSnoozeStateSnapshot),
 		startedAt:                 time.Now(),
 	}
 

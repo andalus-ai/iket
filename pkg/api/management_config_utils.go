@@ -1,10 +1,26 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"github.com/bhangun/iket/pkg/config"
+	"fmt"
 	"strings"
+
+	"github.com/bhangun/iket/pkg/config"
 )
+
+func configFingerprint(cfg *config.Config) (string, error) {
+	if cfg == nil {
+		return "", fmt.Errorf("configuration is nil")
+	}
+	payload, err := json.Marshal(cfg)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:]), nil
+}
 
 func cloneConfig(cfg *config.Config) (*config.Config, error) {
 	data, err := json.Marshal(cfg)
