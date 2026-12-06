@@ -422,14 +422,14 @@ func main() {
 	case "file":
 		configProvider = configFileProvider
 	case "sqlite":
-		sqliteProvider := config.NewSQLiteProvider(storageSettings.SQLitePath, fileProvider, logger)
+		sqliteProvider := config.NewSQLiteProvider(storageSettings.SQLitePath, configFileProvider, logger)
 		if storageSettings.EffectiveMirrorFiles() {
 			configProvider = config.NewMirroringProvider(sqliteProvider, configFileProvider)
 		} else {
 			configProvider = sqliteProvider
 		}
 	case "postgres":
-		postgresProvider := config.NewPostgresProvider(storageSettings.PostgresURL, fileProvider, logger)
+		postgresProvider := config.NewPostgresProvider(storageSettings.PostgresURL, configFileProvider, logger)
 		if storageSettings.EffectiveMirrorFiles() {
 			configProvider = config.NewMirroringProvider(postgresProvider, configFileProvider)
 		} else {
@@ -502,6 +502,9 @@ func main() {
 	managementAPI := api.NewManagementAPI(gw, logger, plugin.DefaultRegistry)
 	managementAPI.SetSecurityConfig(cfg.Security)
 	managementAPI.RegisterRoutes(gw.GetRouter())
+	if err := gw.RegisterProxyFallbackRoute(); err != nil {
+		logger.Fatal("Failed to register proxy fallback route", logging.Error(err))
+	}
 	enrollmentServer := startEnrollmentServer(cfg, logger, managementAPI)
 
 
