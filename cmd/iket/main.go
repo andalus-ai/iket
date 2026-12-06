@@ -18,7 +18,7 @@ import (
 	"github.com/bhangun/iket/pkg/api"
 	"github.com/bhangun/iket/pkg/app"
 	"github.com/bhangun/iket/pkg/config"
-	"github.com/bhangun/iket/pkg/core/provider"
+	coreprovider "github.com/bhangun/iket/pkg/core/provider"
 	"github.com/bhangun/iket/pkg/core/runtime"
 	"github.com/bhangun/iket/pkg/helper"
 	"github.com/bhangun/iket/pkg/logging"
@@ -416,31 +416,31 @@ func main() {
 		logging.Bool("generate_shared_client", bootstrapTLS.ShouldGenerateSharedClient()),
 	)
 
-	fileProvider := config.NewFileProvider(*configPath, *servicesPath, logger)
-	var provider config.Provider
+	configFileProvider := config.NewFileProvider(*configPath, *servicesPath, logger)
+	var configProvider config.Provider
 	switch storageSettings.EffectiveMode() {
 	case "file":
-		provider = fileProvider
+		configProvider = configFileProvider
 	case "sqlite":
 		sqliteProvider := config.NewSQLiteProvider(storageSettings.SQLitePath, fileProvider, logger)
 		if storageSettings.EffectiveMirrorFiles() {
-			provider = config.NewMirroringProvider(sqliteProvider, fileProvider)
+			configProvider = config.NewMirroringProvider(sqliteProvider, configFileProvider)
 		} else {
-			provider = sqliteProvider
+			configProvider = sqliteProvider
 		}
 	case "postgres":
 		postgresProvider := config.NewPostgresProvider(storageSettings.PostgresURL, fileProvider, logger)
 		if storageSettings.EffectiveMirrorFiles() {
-			provider = config.NewMirroringProvider(postgresProvider, fileProvider)
+			configProvider = config.NewMirroringProvider(postgresProvider, configFileProvider)
 		} else {
-			provider = postgresProvider
+			configProvider = postgresProvider
 		}
 	default:
 		logger.Fatal("Unsupported storage backend", logging.String("storage", storageSettings.EffectiveMode()))
 	}
 
 	// Load configuration
-	cfg, err := provider.Load()
+	cfg, err := configProvider.Load()
 	if err != nil {
 		logger.Fatal("Failed to load configuration", logging.Error(err))
 	}
@@ -479,11 +479,13 @@ func main() {
 	}
 
 	// Initialize config manager
-	configManager := provider.NewConfigManager(logger, nil)
+	configManager := coreprovider.NewConfigManager(logger, nil)
 
 	// Register file provider
-	fileProvider := provider.NewFileProvider(*configPath, provider.RoleBootstrap, logger)
-	configManager.RegisterProvider(fileProvider)
+	runtimeConfigProvider := coreprovider.NewFileProvider(*configPath, coreprovider.RoleBootstrap, logger)
+	if err := configManager.RegisterProvider(runtimeConfigProvider); err != nil {
+		logger.Fatal("Failed to register runtime configuration provider", logging.Error(err))
+	}
 
 	// Create gateway with dependencies
 	gw, err := runtime.NewGateway(runtime.Dependencies{
@@ -502,12 +504,6 @@ func main() {
 	managementAPI.RegisterRoutes(gw.GetRouter())
 	enrollmentServer := startEnrollmentServer(cfg, logger, managementAPI)
 
-	// Initialize the gateway (sets up proxy routes, middleware, etc.)
-	// Calling this AFTER RegisterRoutes ensures management API routes are registered first
-	// in the router and thus take precedence over wildcard proxy routes.
-	if err := gw.Initialize(); err != nil {
-		logger.Fatal("Failed to initialize gateway", logging.Error(err))
-	}
 
 	logger.Info("Registered plugins", logging.Any("plugins", managementAPI.ListPlugins()))
 	logger.Info("Management API registered", logging.String("base_path", "/api/v1"))
