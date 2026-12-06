@@ -93,7 +93,7 @@ func readConfigActivationAuditRawUnlocked() ([]configActivationAuditEvent, error
 		if _, err := file.ReadAt(last[:], info.Size()-1); err != nil {
 			return nil, fmt.Errorf("inspect configuration audit log tail: %w", err)
 		}
-		if last[0] != '\\n' {
+		if last[0] != '\n' {
 			return nil, fmt.Errorf("configuration audit log ends with an incomplete record (missing newline)")
 		}
 	}
@@ -196,14 +196,3 @@ func appendConfigActivationAudit(event configActivationAuditEvent) error {
 	})
 }
 
-func configFingerprint(cfg interface{}) (string, error) {
-	if cfg == nil {
-		return "", fmt.Errorf("configuration is nil")
-	}
-	payload, err := json.Marshal(cfg)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(payload)
-	return hex.EncodeToString(sum[:]), nil
-}
