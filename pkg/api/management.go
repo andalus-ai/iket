@@ -29,6 +29,7 @@ type ManagementAPI struct {
 	clientLifecycleHooks     []ClientLifecycleHook
 	queueDigestNotifyMu      sync.Mutex
 	slaBreachEscalationState map[string]proposalQueueSLABreachEscalationState
+	limitClassAlertIncidentState map[string]gatewayLimitClassAlertIncidentState
 	lastReload               time.Time
 	startedAt                time.Time
 }
@@ -45,6 +46,7 @@ func NewManagementAPI(gateway *runtime.Gateway, logger *logging.Logger, registry
 		apiKeyGenerator:           CryptoRandAPIKeyGenerator{},
 		clientLifecycleHooks:      []ClientLifecycleHook{noopClientLifecycleHook{}},
 		slaBreachEscalationState: make(map[string]proposalQueueSLABreachEscalationState),
+		limitClassAlertIncidentState: make(map[string]gatewayLimitClassAlertIncidentState),
 		startedAt:                 time.Now(),
 	}
 
