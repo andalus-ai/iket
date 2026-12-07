@@ -11,6 +11,13 @@ import (
 	"time"
 )
 
+func checkpointTestPath(t *testing.T, name string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0700); err != nil { t.Fatal(err) }
+	return filepath.Join(dir, name)
+}
+
 func checkpointTestSigner() HMACSigner {
 	return HMACSigner{Key: []byte("0123456789abcdef0123456789abcdef")}
 }
@@ -18,7 +25,7 @@ func checkpointTestSigner() HMACSigner {
 func TestCommitVerifiedSegmentPersistsAndAdvancesCheckpoint(t *testing.T) {
 	ctx := context.Background()
 	signer := checkpointTestSigner()
-	store, err := NewFileCheckpointStore(filepath.Join(t.TempDir(), "admin", "archive-checkpoint.json"))
+	store, err := NewFileCheckpointStore(checkpointTestPath(t, "archive-checkpoint.json"))
 	if err != nil { t.Fatal(err) }
 	segment := testArchiveSegment(t)
 	now := time.Date(2026, 12, 5, 1, 2, 3, 0, time.UTC)
@@ -37,7 +44,7 @@ func TestCommitVerifiedSegmentPersistsAndAdvancesCheckpoint(t *testing.T) {
 func TestCommitVerifiedSegmentRequiresCrossSegmentContinuity(t *testing.T) {
 	ctx := context.Background()
 	signer := checkpointTestSigner()
-	store, err := NewFileCheckpointStore(filepath.Join(t.TempDir(), "checkpoint.json"))
+	store, err := NewFileCheckpointStore(checkpointTestPath(t, "checkpoint.json"))
 	if err != nil { t.Fatal(err) }
 	first := testArchiveSegment(t)
 	firstCheckpoint, err := CommitVerifiedSegment(ctx, store, signer, 0, first, 100, "", time.Now().UTC())
@@ -61,7 +68,7 @@ func TestCommitVerifiedSegmentRequiresCrossSegmentContinuity(t *testing.T) {
 func TestCommitVerifiedSegmentRejectsRollbackAndStaleGeneration(t *testing.T) {
 	ctx := context.Background()
 	signer := checkpointTestSigner()
-	store, err := NewFileCheckpointStore(filepath.Join(t.TempDir(), "checkpoint.json"))
+	store, err := NewFileCheckpointStore(checkpointTestPath(t, "checkpoint.json"))
 	if err != nil { t.Fatal(err) }
 	segment := testArchiveSegment(t)
 	if _, err := CommitVerifiedSegment(ctx, store, signer, 0, segment, 100, "", time.Now()); err != nil { t.Fatal(err) }
@@ -76,7 +83,7 @@ func TestCommitVerifiedSegmentRejectsRollbackAndStaleGeneration(t *testing.T) {
 func TestLoadRejectsTamperedCheckpointSignature(t *testing.T) {
 	ctx := context.Background()
 	signer := checkpointTestSigner()
-	path := filepath.Join(t.TempDir(), "checkpoint.json")
+	path := checkpointTestPath(t, "checkpoint.json")
 	store, err := NewFileCheckpointStore(path)
 	if err != nil { t.Fatal(err) }
 	segment := testArchiveSegment(t)
@@ -95,7 +102,7 @@ func TestLoadRejectsTamperedCheckpointSignature(t *testing.T) {
 }
 
 func TestFileCheckpointStoreCompareAndSwapSerializesWriters(t *testing.T) {
-	store, err := NewFileCheckpointStore(filepath.Join(t.TempDir(), "checkpoint.json"))
+	store, err := NewFileCheckpointStore(checkpointTestPath(t, "checkpoint.json"))
 	if err != nil { t.Fatal(err) }
 	ctx := context.Background()
 	signer := checkpointTestSigner()
