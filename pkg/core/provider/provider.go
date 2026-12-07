@@ -82,6 +82,7 @@ type ConfigManager struct {
 	// Current active snapshot
 	current   *ConfigSnapshot
 	currentMu sync.RWMutex
+	reloadMu  sync.Mutex // serializes candidate application and publication
 
 	// Change notifications
 	onChange []func(*ConfigSnapshot) error
@@ -213,25 +214,51 @@ func (m *ConfigManager) handleChange(ctx context.Context, changed *ConfigSnapsho
 		logging.String("source", changed.Source),
 	)
 
-	// Reload to get fresh merged snapshot
-	merged, err := m.Load(ctx)
+	// Build a candidate without publishing it. The active snapshot must remain
+	// unchanged until every runtime consumer has accepted the candidate.
+	merged, err := m.LoadCandidate(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to reload after change: %w", err)
 	}
+	return m.ApplySnapshot(ctx, merged)
+}
 
-	// Notify all change handlers
-	m.changeMu.RLock()
-	handlers := make([]func(*ConfigSnapshot) error, len(m.onChange))
-	copy(handlers, m.onChange)
-	m.changeMu.RUnlock()
-
-	for _, handler := range handlers {
-		if err := handler(merged); err != nil {
-			m.logger.Error("Change handler failed", err)
-			// Continue with other handlers
-		}
+// ApplySnapshot notifies registered consumers and publishes the snapshot only
+// after all consumers accept it. Concurrent applications are serialized so an
+// older candidate cannot overwrite a newer accepted configuration.
+func (m *ConfigManager) ApplySnapshot(ctx context.Context, snapshot *ConfigSnapshot) error {
+	if snapshot == nil {
+		return fmt.Errorf("configuration snapshot is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	m.changeMu.RLock()
+	handlers := append([]func(*ConfigSnapshot) error(nil), m.onChange...)
+	m.changeMu.RUnlock()
+
+	var firstErr error
+	for _, handler := range handlers {
+		if err := handler(snapshot); err != nil {
+			m.logger.Error("Change handler failed", err)
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	if firstErr != nil {
+		return fmt.Errorf("configuration change rejected: %w", firstErr)
+	}
+
+	m.SetCurrent(snapshot)
 	return nil
 }
 
