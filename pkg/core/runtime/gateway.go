@@ -24,6 +24,7 @@ type Gateway struct {
 	// Configuration management
 	configManager *provider.ConfigManager
 	compiler      *compiler.Compiler
+	reloadMu      sync.Mutex
 
 	// Execution engine
 	engine *engine.Engine
@@ -127,7 +128,7 @@ func NewGateway(deps Dependencies, version string) (*Gateway, error) {
 // loadInitialConfig loads and compiles the initial configuration
 func (g *Gateway) loadInitialConfig(ctx context.Context) error {
 	// Load snapshot from config manager
-	snapshot, err := g.configManager.Load(ctx)
+	snapshot, err := g.configManager.LoadCandidate(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to load config snapshot: %w", err)
 	}
@@ -138,14 +139,21 @@ func (g *Gateway) loadInitialConfig(ctx context.Context) error {
 		return fmt.Errorf("compilation failed: %w", err)
 	}
 
-	// Apply compiled configuration
+	// Publish only after compilation succeeds and the runtime has accepted the snapshot.
 	g.applyConfig(compiled)
+	g.configManager.SetCurrent(snapshot)
 
 	return nil
 }
 
 // handleConfigChange processes configuration changes at runtime
 func (g *Gateway) handleConfigChange(snapshot *provider.ConfigSnapshot) error {
+	if snapshot == nil {
+		return fmt.Errorf("configuration snapshot is required")
+	}
+	g.reloadMu.Lock()
+	defer g.reloadMu.Unlock()
+
 	g.logger.Info("Processing configuration change",
 		logging.String("version", snapshot.Version),
 	)
@@ -237,7 +245,7 @@ func (g *Gateway) UpdateConfig(cfg *config.Config) error {
 		Server:    cfg.Server,
 	}
 
-	return g.handleConfigChange(snapshot)
+	return g.configManager.ApplySnapshot(context.Background(), snapshot)
 }
 
 // getCurrentConfig retrieves the current active configuration
@@ -472,19 +480,26 @@ func (g *Gateway) ValidateConfig(snapshot *provider.ConfigSnapshot) (*compiler.D
 // Rollback reverts to a previous configuration version
 func (g *Gateway) Rollback(version string) error {
 	g.historyMu.RLock()
-	defer g.historyMu.RUnlock()
-
+	var target *compiler.CompiledConfig
 	for _, cfg := range g.configHistory {
 		if cfg.Version == version {
-			g.applyConfig(cfg)
-			g.logger.Info("Configuration rolled back",
-				logging.String("version", version),
-			)
-			return nil
+			target = cfg
+			break
 		}
 	}
+	g.historyMu.RUnlock()
 
-	return fmt.Errorf("version not found in history: %s", version)
+	if target == nil {
+		return fmt.Errorf("version not found in history: %s", version)
+	}
+
+	g.reloadMu.Lock()
+	defer g.reloadMu.Unlock()
+	g.applyConfig(target)
+	g.logger.Info("Configuration rolled back",
+		logging.String("version", version),
+	)
+	return nil
 }
 
 // GetConfigHistory returns the configuration version history
