@@ -115,7 +115,7 @@ func TestConfigurationAuditRefusesAppendAfterTampering(t *testing.T) {
 	events[0].Actor = "tampered"
 	payload, err := json.Marshal(events[0])
 	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(configActivationAuditPath(), append(payload, '\\n'), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(configActivationAuditPath(), append(payload, '\n'), 0600); err != nil { t.Fatal(err) }
 
 	if err := appendConfigActivationAudit(configActivationAuditEvent{
 		RevisionID: "rev-two", Action: "test", Status: "active",
@@ -140,7 +140,7 @@ func TestConfigurationAuditRejectsLegacyRecordAfterChainStarts(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	file, err := os.OpenFile(configActivationAuditPath(), os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil { t.Fatal(err) }
-	if _, err := file.Write(append(payload, '\\n')); err != nil { t.Fatal(err) }
+	if _, err := file.Write(append(payload, '\n')); err != nil { t.Fatal(err) }
 	if err := file.Close(); err != nil { t.Fatal(err) }
 
 	result, err := verifyConfigurationAuditChain()
