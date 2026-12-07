@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
-	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
@@ -41,8 +40,7 @@ func TestIfMatchConfigETag(t *testing.T) {
 
 func TestGatewayConfigETagAndStaleIfMatchConflict(t *testing.T) {
 	cfg := &config.Config{Server: config.ServerConfig{Port: 8080}}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
-	if err != nil { t.Fatal(err) }
+	gw := newRuntimeManagementTestGateway(t, cfg)
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
 
 	get := httptest.NewRecorder()
