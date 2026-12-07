@@ -258,9 +258,19 @@ func (g *Gateway) setupRouter() error {
 	g.router.HandleFunc("/ready", g.readinessHandler).Methods("GET")
 	g.router.HandleFunc("/metrics", g.metricsHandler).Methods("GET")
 
-	// Main request handler (handles all configured routes)
-	g.router.PathPrefix("/").HandlerFunc(g.handleRequest)
+	return nil
+}
 
+// RegisterProxyFallbackRoute installs the catch-all proxy handler after callers have
+// registered more specific routes (for example, the management API). It is safe to
+// call once; a second call returns an error rather than silently shadowing routes.
+func (g *Gateway) RegisterProxyFallbackRoute() error {
+	for _, route := range g.router.GetRoutes() {
+		if route.GetName() == "iket-proxy-fallback" {
+			return fmt.Errorf("proxy fallback route already registered")
+		}
+	}
+	g.router.PathPrefix("/").HandlerFunc(g.handleRequest).Name("iket-proxy-fallback")
 	return nil
 }
 
