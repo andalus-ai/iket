@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
-	gatewayruntime "github.com/bhangun/iket/pkg/core/runtime"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
