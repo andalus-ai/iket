@@ -20,6 +20,7 @@ import (
 	"github.com/bhangun/iket/pkg/core/credentials"
 	coreerrors "github.com/bhangun/iket/pkg/core/errors"
 	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
+	gatewayruntime "github.com/bhangun/iket/pkg/core/runtime"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/plugin"
 	apikeyplugin "github.com/bhangun/iket/pkg/plugin/apikey"
@@ -38,13 +39,9 @@ func newNotificationTestServer(t *testing.T, handler http.HandlerFunc) *httptest
 	return server
 }
 
-func mustTestGateway(t *testing.T, cfg *config.Config) *gatewaypkg.Gateway {
+func mustTestGateway(t *testing.T, cfg *config.Config) *gatewayruntime.Gateway {
 	t.Helper()
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
-	if err != nil {
-		t.Fatalf("failed to create test gateway: %v", err)
-	}
-	return gw
+	return newRuntimeManagementTestGateway(t, cfg)
 }
 
 func TestConfigChangeSummaryReportsChangedFields(t *testing.T) {
