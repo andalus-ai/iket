@@ -214,29 +214,30 @@ func (m *ConfigManager) handleChange(ctx context.Context, changed *ConfigSnapsho
 		logging.String("source", changed.Source),
 	)
 
-	// Build a candidate without publishing it. The active snapshot must remain
-	// unchanged until every runtime consumer has accepted the candidate.
+	// Serialize loading as well as publication. Otherwise two watcher events
+	// could load in parallel and an older candidate could win the apply lock.
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+
 	merged, err := m.LoadCandidate(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to reload after change: %w", err)
 	}
-	return m.ApplySnapshot(ctx, merged)
+	return m.applySnapshotLocked(ctx, merged)
 }
 
 // ApplySnapshot notifies registered consumers and publishes the snapshot only
-// after all consumers accept it. Concurrent applications are serialized so an
-// older candidate cannot overwrite a newer accepted configuration.
+// after all consumers accept it. Applications are serialized to preserve order.
 func (m *ConfigManager) ApplySnapshot(ctx context.Context, snapshot *ConfigSnapshot) error {
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+	return m.applySnapshotLocked(ctx, snapshot)
+}
+
+func (m *ConfigManager) applySnapshotLocked(ctx context.Context, snapshot *ConfigSnapshot) error {
 	if snapshot == nil {
 		return fmt.Errorf("configuration snapshot is required")
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	m.reloadMu.Lock()
-	defer m.reloadMu.Unlock()
-
 	if err := ctx.Err(); err != nil {
 		return err
 	}
