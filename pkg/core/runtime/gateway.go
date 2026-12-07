@@ -35,6 +35,9 @@ type Gateway struct {
 	router *mux.Router
 	server *http.Server
 
+	proxyFallbackMu         sync.Mutex
+	proxyFallbackRegistered bool
+
 	// Dependencies
 	logger   *logging.Logger
 	metrics  *metrics.Collector
@@ -265,12 +268,15 @@ func (g *Gateway) setupRouter() error {
 // registered more specific routes (for example, the management API). It is safe to
 // call once; a second call returns an error rather than silently shadowing routes.
 func (g *Gateway) RegisterProxyFallbackRoute() error {
-	for _, route := range g.router.GetRoutes() {
-		if route.GetName() == "iket-proxy-fallback" {
-			return fmt.Errorf("proxy fallback route already registered")
-		}
+	g.proxyFallbackMu.Lock()
+	defer g.proxyFallbackMu.Unlock()
+
+	if g.proxyFallbackRegistered {
+		return fmt.Errorf("proxy fallback route already registered")
 	}
+
 	g.router.PathPrefix("/").HandlerFunc(g.handleRequest).Name("iket-proxy-fallback")
+	g.proxyFallbackRegistered = true
 	return nil
 }
 
