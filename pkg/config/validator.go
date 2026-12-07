@@ -20,6 +20,7 @@ func NewConfigValidator() *ConfigValidator {
 			&SecurityConfigRule{},
 			&ServicesConfigRule{},
 			&PluginsConfigRule{},
+			&StorageConfigRule{},
 		},
 	}
 }
