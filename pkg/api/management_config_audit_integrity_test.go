@@ -92,7 +92,7 @@ func TestConfigurationAuditRejectsTruncatedTailAndDoesNotAppend(t *testing.T) {
 	}); err != nil { t.Fatal(err) }
 	file, err := os.OpenFile(configActivationAuditPath(), os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil { t.Fatal(err) }
-	if _, err := file.WriteString("{\\"revision_id\\":"); err != nil { t.Fatal(err) }
+	if _, err := file.WriteString("{\"revision_id\":"); err != nil { t.Fatal(err) }
 	if err := file.Close(); err != nil { t.Fatal(err) }
 
 	if _, err := readConfigActivationAuditRaw(); err == nil {
