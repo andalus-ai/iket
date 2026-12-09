@@ -19,7 +19,7 @@ import (
 type HTTPMiddleware struct {
 	engine   *engine.Engine
 	compiler *compiler.Compiler
-	logger   *logging.Logger
+	logger    *logging.Logger
 	telemetry *telemetry.Recorder
 }
 
@@ -30,7 +30,9 @@ func NewHTTPMiddleware(eng *engine.Engine, comp *compiler.Compiler, logger *logg
 		compiler: comp,
 		logger:   logger,
 	}
-	if len(recorders) > 0 { middleware.telemetry = recorders[0] }
+	if len(recorders) > 0 {
+		middleware.telemetry = recorders[0]
+	}
 	return middleware
 }
 
@@ -53,7 +55,9 @@ func (m *HTTPMiddleware) HandleRequest(w http.ResponseWriter, r *http.Request, r
 		route.ID,
 	)
 
-	if m.telemetry != nil { execCtx.Telemetry = m.telemetry }
+	if m.telemetry != nil {
+		execCtx.Telemetry = m.telemetry
+	}
 
 	// Store HTTP request and response in context
 	execCtx.SetState("http_request", r)
