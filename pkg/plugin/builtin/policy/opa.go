@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
@@ -241,6 +242,7 @@ func (p *OPAPlugin) Execute(ctx *engine.ExecutionContext) error {
 					logging.Bool("allow", cachedDecision.Decision.Allow),
 				)
 
+				p.recordDecision(ctx, cachedDecision.Decision, 0)
 				return p.handleDecision(ctx, cachedDecision.Decision)
 			}
 			// Cache expired
@@ -249,12 +251,14 @@ func (p *OPAPlugin) Execute(ctx *engine.ExecutionContext) error {
 	}
 
 	// Evaluate policy
+	evaluationStarted := time.Now()
 	decision, err := p.evaluatePolicy(ctx.Context, input)
 	if err != nil {
 		p.logger.Error("OPA policy evaluation failed",
 			err,
 			logging.String("request_id", ctx.RequestID),
 		)
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindPolicy, Outcome: "error", Reason: "evaluation_error", Duration: time.Since(evaluationStarted)})
 		return fmt.Errorf("policy evaluation failed: %w", err)
 	}
 
@@ -273,7 +277,16 @@ func (p *OPAPlugin) Execute(ctx *engine.ExecutionContext) error {
 		logging.String("reason", decision.Reason),
 	)
 
+	p.recordDecision(ctx, decision, time.Since(evaluationStarted))
 	return p.handleDecision(ctx, decision)
+}
+
+
+func (p *OPAPlugin) recordDecision(ctx *engine.ExecutionContext, decision PolicyDecision, duration time.Duration) {
+	outcome := "denied"
+	reason := "decision_denied"
+	if decision.Allow && !decision.Deny { outcome = "allowed"; reason = "decision_allowed" }
+	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindPolicy, Outcome: outcome, Reason: reason, Duration: duration})
 }
 
 // buildInput constructs the OPA input from execution context
