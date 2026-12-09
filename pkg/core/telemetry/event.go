@@ -77,13 +77,14 @@ func (e Event) normalized(now time.Time) (Event, error) {
 // low-cardinality values at the event producer.
 func normalizeDimension(value string) string {
 	value = strings.TrimSpace(value)
-	if len(value) > 128 {
-		value = value[:128]
+	runes := []rune(value)
+	if len(runes) > 128 {
+		runes = runes[:128]
 	}
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1
 		}
 		return r
-	}, value)
+	}, string(runes))
 }
