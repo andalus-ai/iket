@@ -995,7 +995,7 @@ func TestBuildCanaryApplyConfigLimitsChangesToSelectedService(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 	proposalCfg.Services[0].Services[1].Host = "http://billing-v2:8080"
 
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1044,7 +1044,7 @@ func TestBuildCanaryApplyConfigCreatesHeaderScopedCanaryService(t *testing.T) {
 	}
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1103,7 +1103,7 @@ func TestBuildCanaryApplyConfigCreatesPercentageScopedCanaryService(t *testing.T
 	}
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
