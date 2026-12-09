@@ -24,15 +24,29 @@ or arbitrary untrusted values. If a future use case needs richer dimensions,
 add an explicitly reviewed, low-cardinality field rather than an open-ended
 attributes map.
 
-## Integration sequence
+## Integration status
 
-1. Runtime phases emit typed events to the runtime-owned recorder.
-2. Management API handlers query recorder snapshots and derive API response
+The phase-based `runtime.Gateway` now owns a recorder and exposes
+`RecordTelemetryEvent` and `TelemetrySnapshot`. Its HTTP access-log middleware
+records request outcome, status code, and duration. It intentionally does not
+copy raw URL paths, query strings, client addresses, or request identifiers
+into telemetry events.
+
+Runtime phases and integrations can submit typed operational events through
+`RecordTelemetryEvent`; callers remain responsible for using stable,
+low-cardinality service and route identifiers and for excluding sensitive data.
+
+## Remaining integration sequence
+
+1. Instrument the rate-limit and policy execution phases with typed events.
+2. Instrument shadow evaluation and backend selection/health paths.
+3. Have management API handlers query recorder snapshots and derive response
    models without importing legacy gateway state.
-3. Alerting and notification policies consume the same event stream/snapshot
-   contract, with their state and delivery lifecycle kept outside the recorder.
-4. Legacy gateway telemetry is retired only after equivalent runtime behavior
-   and API compatibility tests are in place.
+4. Move alert aggregation and notification lifecycle state to dedicated
+   services consuming the same event contract.
+5. Retire legacy gateway telemetry only after equivalent runtime behavior and
+   API compatibility tests are in place.
 
-This package is the foundation only. It does not claim that the runtime traffic
-pipeline or management telemetry endpoints are integrated yet.
+The recorder and request-level runtime integration do not yet make the
+currently unavailable rate-limit, policy, shadow, or backend management
+endpoints available.

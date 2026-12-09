@@ -12,6 +12,7 @@ import (
 	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/provider"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/metrics"
 	"github.com/bhangun/iket/pkg/plugin"
@@ -42,7 +43,8 @@ type Gateway struct {
 	// Dependencies
 	logger   *logging.Logger
 	metrics  *metrics.Collector
-	registry *plugin.Registry
+	registry  *plugin.Registry
+	telemetry *telemetry.Recorder
 
 	// Lifecycle management
 	version    string
@@ -98,6 +100,7 @@ func NewGateway(deps Dependencies, version string) (*Gateway, error) {
 		logger:        deps.Logger,
 		metrics:       deps.Metrics,
 		registry:      deps.Registry,
+		telemetry:     telemetry.NewRecorder(0),
 		version:       version,
 		startTime:     time.Now(),
 		shutdown:      make(chan struct{}),
@@ -219,6 +222,24 @@ func (g *Gateway) GetConfig() *config.Config {
 		Services: snapshot.Services,
 		Plugins:  snapshot.Plugins,
 	}
+}
+
+// RecordTelemetryEvent records an operational event emitted by a runtime phase or
+// integration. Event producers must follow the data-handling rules in
+// pkg/core/telemetry and must not include credentials or raw user identifiers.
+func (g *Gateway) RecordTelemetryEvent(event telemetry.Event) error {
+	if g == nil || g.telemetry == nil {
+		return fmt.Errorf("runtime telemetry recorder is unavailable")
+	}
+	return g.telemetry.Record(event)
+}
+
+// TelemetrySnapshot returns an immutable copy of the runtime telemetry history.
+func (g *Gateway) TelemetrySnapshot(since time.Time) telemetry.Snapshot {
+	if g == nil || g.telemetry == nil {
+		return telemetry.Snapshot{ByKind: map[telemetry.Kind]uint64{}, Events: []telemetry.Event{}}
+	}
+	return g.telemetry.Snapshot(since)
 }
 
 // GetRouter returns the gateway's HTTP router
@@ -381,6 +402,19 @@ func (g *Gateway) accessLogMiddleware() func(http.Handler) http.Handler {
 
 			duration := time.Since(start)
 			requestID, _ := r.Context().Value(requestIDKey).(string)
+
+			outcome := "success"
+			if wrapped.statusCode >= http.StatusBadRequest {
+				outcome = "error"
+			}
+			if g.telemetry != nil {
+				_ = g.telemetry.Record(telemetry.Event{
+					Kind:       telemetry.KindRequest,
+					Outcome:    outcome,
+					StatusCode: wrapped.statusCode,
+					Duration:   duration,
+				})
+			}
 
 			g.logger.Info("HTTP request",
 				logging.String("request_id", requestID),
