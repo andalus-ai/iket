@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 	"golang.org/x/time/rate"
 )
@@ -165,6 +166,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 		return nil
 	}
 
+	started := time.Now()
 	// Determine limiting key based on strategy
 	key, err := p.getLimitKey(ctx)
 	if err != nil {
@@ -193,6 +195,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "limit_exceeded", Duration: time.Since(started)})
 		return fmt.Errorf("rate limit exceeded for %s", key)
 	}
 
@@ -210,6 +213,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "retry_delay", Duration: time.Since(started)})
 		return fmt.Errorf("rate limit exceeded, retry after %s", delay)
 	}
 
@@ -226,6 +230,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 		logging.String("request_id", ctx.RequestID),
 	)
 
+	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "allowed", Duration: time.Since(started)})
 	return nil
 }
 
