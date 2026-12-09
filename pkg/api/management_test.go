@@ -1173,7 +1173,7 @@ func TestApplyProposalWithCanaryTransitionsToCanaryActive(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 	proposalCfg.Services[0].Services[1].Host = "http://billing-v2:8080"
 
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1251,7 +1251,7 @@ func TestCompleteProposalCanaryAppliesFullProposal(t *testing.T) {
 	}
 	proposalCfg.Services[0].Services[1].Host = "http://billing-v2:8080"
 
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1328,7 +1328,7 @@ func TestEvaluateProposalCanaryAndBlockCompletionWhenThresholdsFail(t *testing.T
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
 	logger := logging.NewLogger(false)
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logger}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logger)
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1420,7 +1420,7 @@ func TestAdvanceProposalCanaryMovesToNextStep(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
 	logger := logging.NewLogger(false)
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logger}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logger)
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1506,7 +1506,7 @@ func TestReconcileProposalCanaryAdvancesHealthyStep(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
 	logger := logging.NewLogger(false)
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logger}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logger)
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1580,7 +1580,7 @@ func TestReconcileProposalCanaryRollsBackUnhealthyCanary(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
 	logger := logging.NewLogger(false)
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logger}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logger)
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1665,7 +1665,7 @@ func TestAutoReconcileCanaryAdvancesWhenDue(t *testing.T) {
 	proposalCfg.Services[0].Services[0].Host = "http://identity-v2:8080"
 
 	logger := logging.NewLogger(false)
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: current, Logger: logger}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(current, logger)
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
