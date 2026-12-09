@@ -38,7 +38,7 @@ func TestExecutionContextRecordsRouteScopedEvent(t *testing.T) {
 }
 
 func TestExecutionContextTelemetryFailureDoesNotAffectRequest(t *testing.T) {
-	ctx := NewExecutionContext(t.Context(), "request-id", "192.0.2.1", "route-42")
+	ctx := NewExecutionContext(context.Background(), "request-id", "192.0.2.1", "route-42")
 	ctx.Telemetry = telemetryRecorderFunc(func(telemetry.Event) error {
 		return errors.New("recorder unavailable")
 	})
