@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ func (f telemetryRecorderFunc) Record(event telemetry.Event) error { return f(ev
 
 func TestExecutionContextRecordsRouteScopedEvent(t *testing.T) {
 	var recorded telemetry.Event
-	ctx := NewExecutionContext(t.Context(), "request-id", "192.0.2.1", "route-42")
+	ctx := NewExecutionContext(context.Background(), "request-id", "192.0.2.1", "route-42")
 	ctx.Telemetry = telemetryRecorderFunc(func(event telemetry.Event) error {
 		recorded = event
 		return nil
