@@ -32,19 +32,24 @@ records request outcome, status code, and duration. It intentionally does not
 copy raw URL paths, query strings, client addresses, or request identifiers
 into telemetry events.
 
-Runtime phases and integrations can submit typed operational events through
-`RecordTelemetryEvent`; callers remain responsible for using stable,
-low-cardinality service and route identifiers and for excluding sensitive data.
+The HTTP middleware now injects the runtime-owned recorder into each engine
+execution context. The built-in rate-limit plugin records allowed/limited
+outcomes, and the OPA policy plugin records allowed/denied/evaluation-error
+outcomes, including evaluation duration. Cached OPA decisions are recorded as
+policy decisions with zero evaluation duration. Event dimensions contain the
+stable route ID and bounded reason/outcome values only; bucket keys, client
+identifiers, policy input, and policy-provided reason text are excluded.
+
+Recorder failures are best-effort and do not alter request execution.
 
 ## Remaining integration sequence
 
-1. Instrument the rate-limit and policy execution phases with typed events.
-2. Instrument shadow evaluation and backend selection/health paths.
-3. Have management API handlers query recorder snapshots and derive response
+1. Instrument shadow evaluation and backend selection/health paths.
+2. Have management API handlers query recorder snapshots and derive response
    models without importing legacy gateway state.
-4. Move alert aggregation and notification lifecycle state to dedicated
+3. Move alert aggregation and notification lifecycle state to dedicated
    services consuming the same event contract.
-5. Retire legacy gateway telemetry only after equivalent runtime behavior and
+4. Retire legacy gateway telemetry only after equivalent runtime behavior and
    API compatibility tests are in place.
 
 The recorder and request-level runtime integration do not yet make the
