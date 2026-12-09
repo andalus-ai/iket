@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/core/telemetry"
+	"github.com/bhangun/iket/pkg/logging"
 )
 
 // FailureMode determines how to handle plugin failures
@@ -20,7 +20,9 @@ const (
 )
 
 // TelemetryRecorder accepts bounded operational events from execution plugins.
-type TelemetryRecorder interface { Record(telemetry.Event) error }
+type TelemetryRecorder interface {
+	Record(telemetry.Event) error
+}
 
 // ExecutionContext holds the request state across phases
 type ExecutionContext struct {
@@ -268,8 +270,12 @@ func NewExecutionContext(ctx context.Context, requestID, clientIP, routeID strin
 // RecordTelemetryEvent submits a low-cardinality event when a recorder is configured.
 // Recorder failures are deliberately non-fatal to request execution.
 func (c *ExecutionContext) RecordTelemetryEvent(event telemetry.Event) {
-	if c == nil || c.Telemetry == nil { return }
-	if event.Route == "" { event.Route = c.RouteID }
+	if c == nil || c.Telemetry == nil {
+		return
+	}
+	if event.Route == "" {
+		event.Route = c.RouteID
+	}
 	_ = c.Telemetry.Record(event)
 }
 
