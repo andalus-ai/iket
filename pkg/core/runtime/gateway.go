@@ -332,7 +332,7 @@ func (g *Gateway) handleRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Use HTTP middleware to handle the request
-	middleware := NewHTTPMiddleware(g.engine, g.compiler, g.logger)
+	middleware := NewHTTPMiddleware(g.engine, g.compiler, g.logger, g.telemetry)
 	if err := middleware.HandleRequest(w, r, route); err != nil {
 		g.logger.Error("Request handling failed",
 			err,
