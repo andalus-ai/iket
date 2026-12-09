@@ -10,6 +10,7 @@ import (
 
 	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/google/uuid"
 )
@@ -18,16 +19,21 @@ import (
 type HTTPMiddleware struct {
 	engine   *engine.Engine
 	compiler *compiler.Compiler
-	logger   *logging.Logger
+	logger    *logging.Logger
+	telemetry *telemetry.Recorder
 }
 
 // NewHTTPMiddleware creates a new HTTP middleware
-func NewHTTPMiddleware(eng *engine.Engine, comp *compiler.Compiler, logger *logging.Logger) *HTTPMiddleware {
-	return &HTTPMiddleware{
+func NewHTTPMiddleware(eng *engine.Engine, comp *compiler.Compiler, logger *logging.Logger, recorders ...*telemetry.Recorder) *HTTPMiddleware {
+	middleware := &HTTPMiddleware{
 		engine:   eng,
 		compiler: comp,
 		logger:   logger,
 	}
+	if len(recorders) > 0 {
+		middleware.telemetry = recorders[0]
+	}
+	return middleware
 }
 
 // HandleRequest processes an HTTP request through the engine pipeline
@@ -48,6 +54,10 @@ func (m *HTTPMiddleware) HandleRequest(w http.ResponseWriter, r *http.Request, r
 		clientIP,
 		route.ID,
 	)
+
+	if m.telemetry != nil {
+		execCtx.Telemetry = m.telemetry
+	}
 
 	// Store HTTP request and response in context
 	execCtx.SetState("http_request", r)

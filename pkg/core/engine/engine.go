@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
@@ -18,6 +19,11 @@ const (
 	// FailureModeRetry removed for now - implement when needed
 )
 
+// TelemetryRecorder accepts bounded operational events from execution plugins.
+type TelemetryRecorder interface {
+	Record(telemetry.Event) error
+}
+
 // ExecutionContext holds the request state across phases
 type ExecutionContext struct {
 	context.Context
@@ -27,6 +33,7 @@ type ExecutionContext struct {
 	StartTime time.Time
 	ClientIP  string
 	RouteID   string
+	Telemetry TelemetryRecorder
 
 	// Phase execution state
 	CurrentPhase Phase
@@ -221,6 +228,7 @@ func (e *Engine) executeWithTimeout(ctx *ExecutionContext, plugin PhasePlugin, t
 		StartTime:    ctx.StartTime,
 		ClientIP:     ctx.ClientIP,
 		RouteID:      ctx.RouteID,
+		Telemetry:    ctx.Telemetry,
 		CurrentPhase: ctx.CurrentPhase,
 		state:        ctx.state, // Shared state (safe for now, add write barriers later)
 		PhaseResults: ctx.PhaseResults,
@@ -257,6 +265,18 @@ func NewExecutionContext(ctx context.Context, requestID, clientIP, routeID strin
 		PhaseResults: make(map[Phase]*PhaseResult),
 		state:        make(map[string]interface{}),
 	}
+}
+
+// RecordTelemetryEvent submits a low-cardinality event when a recorder is configured.
+// Recorder failures are deliberately non-fatal to request execution.
+func (c *ExecutionContext) RecordTelemetryEvent(event telemetry.Event) {
+	if c == nil || c.Telemetry == nil {
+		return
+	}
+	if event.Route == "" {
+		event.Route = c.RouteID
+	}
+	_ = c.Telemetry.Record(event)
 }
 
 // GetState retrieves a value from the execution state (thread-safe)
