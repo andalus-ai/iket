@@ -345,7 +345,7 @@ func TestEnforceProposalReviewerRejectsSelfApprovalWhenPolicyEnabled(t *testing.
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestEnforceProposalReviewerAllowsDifferentReviewer(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -452,7 +452,7 @@ func TestEnforceProposalScheduleRequiresNotBeforeForHighImpactWhenEnabled(t *tes
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -525,7 +525,7 @@ func TestEnforceProposalBlackoutWindowRejectsBlockedApply(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -569,7 +569,7 @@ func TestEnforceProposalExpirationMarksProposalExpired(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -610,7 +610,7 @@ func TestPromoteProposalClonesEnvironmentAndLineage(t *testing.T) {
 			MutationPolicy: config.MutationPolicy{Enabled: true},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -700,7 +700,7 @@ func TestBuildProposalVerificationMatchesPromotedSource(t *testing.T) {
 	}()
 
 	cfg := &config.Config{Server: config.ServerConfig{Port: 8080}}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
