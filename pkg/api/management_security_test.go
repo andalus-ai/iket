@@ -124,10 +124,11 @@ func TestManagementRBAC(t *testing.T) {
 		{"operator cannot manage certificates", "ops", "operator", http.MethodDelete, "/api/v1/certificates/cert-1", http.StatusForbidden},
 		{"admin can manage certificates", "root", "admin", http.MethodDelete, "/api/v1/certificates/cert-1", http.StatusNoContent},
 		{"unknown role is denied", "unknown", "owner", http.MethodGet, "/api/v1/gateway/status", http.StatusForbidden},
+		{"user without role assignment is denied once RBAC is configured", "unassigned", "", http.MethodGet, "/api/v1/gateway/status", http.StatusForbidden},
 		{"unknown method is denied", "ops", "operator", http.MethodConnect, "/api/v1/routes", http.StatusForbidden},
 	}
 
-	users := map[string]string{"read": "read-secret", "ops": "ops-secret", "root": "root-secret", "unknown": "unknown-secret"}
+	users := map[string]string{"read": "read-secret", "ops": "ops-secret", "root": "root-secret", "unknown": "unknown-secret", "unassigned": "unassigned-secret"}
 	roles := map[string]string{"read": "viewer", "ops": "operator", "root": "admin", "unknown": "owner"}
 	api := &ManagementAPI{}
 	api.SetSecurityConfig(config.SecurityConfig{
@@ -147,7 +148,7 @@ func TestManagementRBAC(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{}}}}
 			req.SetBasicAuth(tt.username, map[string]string{
-				"read": "read-secret", "ops": "ops-secret", "root": "root-secret", "unknown": "unknown-secret",
+				"read": "read-secret", "ops": "ops-secret", "root": "root-secret", "unknown": "unknown-secret", "unassigned": "unassigned-secret",
 			}[tt.username])
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
@@ -155,6 +156,26 @@ func TestManagementRBAC(t *testing.T) {
 				t.Fatalf("expected %d, got %d", tt.wantStatus, rec.Code)
 			}
 		})
+	}
+}
+
+func TestManagementRBACLegacyConfigurationKeepsAdminFallback(t *testing.T) {
+	api := &ManagementAPI{}
+	api.SetSecurityConfig(config.SecurityConfig{
+		EnableBasicAuth: true,
+		BasicAuthUsers: map[string]string{"legacy": "legacy-secret"},
+	})
+	handler := api.managementSecurityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/gateway/config", nil)
+	req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{}}}}
+	req.SetBasicAuth("legacy", "legacy-secret")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected legacy role-less configuration to retain admin access, got %d", rec.Code)
 	}
 }
 
