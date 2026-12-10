@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
@@ -14,19 +15,9 @@ import (
 func setManagementTestPolicies(api *ManagementAPI, endpoints ...[2]string) {
 	api.managementPolicies = make(map[string]string, len(endpoints))
 	for _, endpoint := range endpoints {
-		permission, ok := managementEndpointPermissions[managementPolicyKey(endpoint[0], endpoint[1])]
-		if !ok {
-			// The unit middleware tests may use concrete resource IDs instead of
-			// route templates; preserve their intended role assertion only.
-			switch managementRequiredRole(endpoint[0], endpoint[1]) {
-			case managementRoleViewer:
-				permission = "gateway.read"
-			case managementRoleOperator:
-				permission = "gateway.operate"
-			case managementRoleAdmin:
-				permission = "certificates.manage"
-			}
-		}
+		pathTemplate := strings.Replace(endpoint[1], "/certificates/cert-1", "/certificates/{id}", 1)
+		pathTemplate = strings.Replace(pathTemplate, "/revisions/rev-20261128-101010.123456789", "/revisions/{id}", 1)
+		permission := managementEndpointPermissions[managementPolicyKey(endpoint[0], pathTemplate)]
 		api.managementPolicies[managementPolicyKey(endpoint[0], endpoint[1])] = permission
 	}
 }
@@ -236,32 +227,6 @@ func TestBuildManagementPolicyRegistry(t *testing.T) {
 	}
 }
 
-func TestManagementRequiredRole(t *testing.T) {
-	tests := []struct {
-		method string
-		path   string
-		want   string
-	}{
-		{http.MethodGet, "/api/v1/logs/stream", managementRoleViewer},
-		{http.MethodGet, "/api/v1/ws/status", managementRoleViewer},
-		{http.MethodPost, "/api/v1/routes", managementRoleOperator},
-		{http.MethodPut, "/api/v1/services/example", managementRoleOperator},
-		{http.MethodGet, "/api/v1/clients", managementRoleAdmin},
-		{http.MethodGet, "/api/v1/certificates", managementRoleAdmin},
-		{http.MethodPost, "/api/v1/backup", managementRoleAdmin},
-		{http.MethodGet, "/api/v1/revisions", managementRoleAdmin},
-		{http.MethodGet, "/api/v1/configuration-audit", managementRoleAdmin},
-		{http.MethodPost, "/api/v1/revisions/rev-20261128-101010.123456789/restore", managementRoleAdmin},
-		{http.MethodGet, "/api/v1/gateway/config", managementRoleAdmin},
-		{http.MethodOptions, "/api/v1/routes", ""},
-	}
-	for _, tt := range tests {
-		if got := managementRequiredRole(tt.method, tt.path); got != tt.want {
-			t.Errorf("%s %s: expected role %q, got %q", tt.method, tt.path, tt.want, got)
-		}
-	}
-}
-
 func TestBuiltInManagementRoutesHaveExplicitPermissions(t *testing.T) {
 	router := mux.NewRouter()
 	api := &ManagementAPI{}
@@ -293,5 +258,26 @@ func TestManagementPermissionValidationRejectsUnknownExtensionPermission(t *test
 	RegisterManagementRouteWithPermission(v1, http.MethodGet, "/extension/status", "gateway.read", func(http.ResponseWriter, *http.Request) {})
 	if err := ValidateManagementRoutePolicies(router); err != nil {
 		t.Fatalf("known extension permission should validate: %v", err)
+	}
+}
+
+func TestManagementPermissionsRequireExpectedRoles(t *testing.T) {
+	tests := []struct {
+		role       string
+		permission string
+		want       bool
+	}{
+		{managementRoleViewer, "gateway.read", true},
+		{managementRoleViewer, "logs.read", false},
+		{managementRoleOperator, "gateway.operate", true},
+		{managementRoleOperator, "certificates.manage", false},
+		{managementRoleOperator, "proposals.approve", false},
+		{managementRoleAdmin, "logs.read", true},
+		{managementRoleAdmin, "unknown.permission", false},
+	}
+	for _, test := range tests {
+		if got := managementPermissionAllows(test.role, test.permission); got != test.want {
+			t.Errorf("role %q permission %q: expected %v, got %v", test.role, test.permission, test.want, got)
+		}
 	}
 }
