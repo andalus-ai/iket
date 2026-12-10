@@ -170,17 +170,17 @@ func AggregatePolicies(events []Event, since time.Time) PolicySummary {
 
 // RequestRouteAggregate groups request outcomes by stable service and route IDs.
 type RequestRouteAggregate struct {
-	Service       string        `json:"service,omitempty"`
-	Route         string        `json:"route,omitempty"`
-	Count         uint64        `json:"count"`
-	ErrorCount    uint64        `json:"error_count"`
+	Service        string        `json:"service,omitempty"`
+	Route          string        `json:"route,omitempty"`
+	Count          uint64        `json:"count"`
+	ErrorCount     uint64        `json:"error_count"`
 	AverageLatency time.Duration `json:"average_latency,omitempty"`
-	MaxLatency    time.Duration `json:"max_latency,omitempty"`
+	MaxLatency     time.Duration `json:"max_latency,omitempty"`
 }
 
 type requestRouteStats struct {
-	aggregate RequestRouteAggregate
-	latencyTotal time.Duration
+	aggregate      RequestRouteAggregate
+	latencyTotal   time.Duration
 	latencySamples uint64
 }
 
@@ -191,9 +191,9 @@ type RequestSummary struct {
 	Since          time.Time          `json:"since,omitempty"`
 	Total          uint64             `json:"total"`
 	Outcomes       []CountByDimension `json:"outcomes"`
-	StatusCodes    []CountByDimension     `json:"status_codes"`
+	StatusCodes    []CountByDimension      `json:"status_codes"`
 	Routes         []RequestRouteAggregate `json:"routes"`
-	AverageLatency time.Duration           `json:"average_latency,omitempty"`
+	AverageLatency time.Duration            `json:"average_latency,omitempty"`
 	MaxLatency     time.Duration      `json:"max_latency,omitempty"`
 }
 
