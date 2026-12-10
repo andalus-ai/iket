@@ -8,7 +8,7 @@ import (
 	"github.com/bhangun/iket/pkg/core/errors"
 )
 
-var corsHeaderTokenPattern = regexp.MustCompile(`^[!#$%&'*+.^_`|~0-9A-Za-z-]+$`)
+var corsHeaderTokenPattern = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
 func validateSecurityCORS(security SecurityConfig) error {
 	if err := validateSecurityCORSConfig("security.managementCORS", security.ManagementCORS, []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}); err != nil {
@@ -24,7 +24,7 @@ func validateSecurityCORSConfig(field string, cors *CORSConfig, endpointMethods 
 	for _, rawOrigin := range cors.AllowedOrigins {
 		origin := strings.TrimSpace(rawOrigin)
 		parsed, err := url.Parse(origin)
-		if origin == "" || origin == "*" || err != nil || parsed == nil ||
+		if origin == "" || strings.Contains(origin, "*") || err != nil || parsed == nil ||
 			(parsed.Scheme != "https" && parsed.Scheme != "http") ||
 			parsed.Host == "" || parsed.User != nil || parsed.Path != "" ||
 			parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Opaque != "" ||
