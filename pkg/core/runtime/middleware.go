@@ -63,6 +63,9 @@ func (m *HTTPMiddleware) HandleRequest(w http.ResponseWriter, r *http.Request, r
 	execCtx.SetState("http_request", r)
 	execCtx.SetState("http_response", w)
 	execCtx.SetState("compiled_route", route)
+	if service, ok := route.Metadata["service"].(string); ok {
+		execCtx.SetState("service_name", service)
+	}
 
 	// Store request metadata
 	execCtx.SetState("request_method", r.Method)
