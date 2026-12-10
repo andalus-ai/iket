@@ -39,16 +39,16 @@ type BucketAggregate struct {
 type RateLimitSummary struct {
 	Since   time.Time `json:"since,omitempty"`
 	Total   uint64 `json:"total"`
-	Types   []CountByDimension `json:"types,omitempty"`
-	Routes  []RouteAggregate `json:"routes,omitempty"`
-	Buckets []BucketAggregate `json:"buckets,omitempty"`
+	Types   []CountByDimension `json:"types"`
+	Routes  []RouteAggregate `json:"routes"`
+	Buckets []BucketAggregate `json:"buckets"`
 }
 
 // PolicySummary is derived from retained policy events only.
 type PolicySummary struct {
 	Since   time.Time `json:"since,omitempty"`
 	Total   uint64 `json:"total"`
-	Reasons []CountByDimension `json:"reasons,omitempty"`
+	Reasons []CountByDimension `json:"reasons"`
 	Routes  []RouteAggregate `json:"routes,omitempty"`
 }
 
