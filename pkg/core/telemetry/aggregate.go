@@ -83,6 +83,9 @@ func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
 				route.MaxQueueWait = event.QueueWait
 			}
 		}
+		if event.BucketID == "" {
+			continue
+		}
 		bk := bucketKey{event.Service, event.Route, event.LimitType, event.KeyType, event.BucketID, event.BucketClass}
 		bucket := buckets[bk]
 		if bucket == nil {
