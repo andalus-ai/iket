@@ -168,6 +168,22 @@ func AggregatePolicies(events []Event, since time.Time) PolicySummary {
 	return result
 }
 
+// RequestRouteAggregate groups request outcomes by stable service and route IDs.
+type RequestRouteAggregate struct {
+	Service       string        `json:"service,omitempty"`
+	Route         string        `json:"route,omitempty"`
+	Count         uint64        `json:"count"`
+	ErrorCount    uint64        `json:"error_count"`
+	AverageLatency time.Duration `json:"average_latency,omitempty"`
+	MaxLatency    time.Duration `json:"max_latency,omitempty"`
+}
+
+type requestRouteStats struct {
+	aggregate RequestRouteAggregate
+	latencyTotal time.Duration
+	latencySamples uint64
+}
+
 // RequestSummary describes request events retained by the bounded recorder.
 // Counts and latency statistics cover only the retained events in the selected
 // time window; they are not durable or lifetime request totals.
@@ -175,8 +191,9 @@ type RequestSummary struct {
 	Since          time.Time          `json:"since,omitempty"`
 	Total          uint64             `json:"total"`
 	Outcomes       []CountByDimension `json:"outcomes"`
-	StatusCodes    []CountByDimension `json:"status_codes"`
-	AverageLatency time.Duration      `json:"average_latency,omitempty"`
+	StatusCodes    []CountByDimension     `json:"status_codes"`
+	Routes         []RequestRouteAggregate `json:"routes"`
+	AverageLatency time.Duration           `json:"average_latency,omitempty"`
 	MaxLatency     time.Duration      `json:"max_latency,omitempty"`
 }
 
@@ -188,8 +205,10 @@ func AggregateRequests(events []Event, since time.Time) RequestSummary {
 		Since:       since.UTC(),
 		Outcomes:    []CountByDimension{},
 		StatusCodes: []CountByDimension{},
+		Routes:      []RequestRouteAggregate{},
 	}
 	outcomes := make(map[string]uint64)
+	routes := make(map[routeKey]*requestRouteStats)
 	statuses := make(map[string]uint64)
 	var durationTotal time.Duration
 	var durationSamples uint64
@@ -203,6 +222,25 @@ func AggregateRequests(events []Event, since time.Time) RequestSummary {
 			outcome = "unknown"
 		}
 		outcomes[outcome]++
+		if event.Service != "" || event.Route != "" {
+			key := routeKey{service: event.Service, route: event.Route}
+			stats := routes[key]
+			if stats == nil {
+				stats = &requestRouteStats{aggregate: RequestRouteAggregate{Service: event.Service, Route: event.Route}}
+				routes[key] = stats
+			}
+			stats.aggregate.Count++
+			if outcome == "error" {
+				stats.aggregate.ErrorCount++
+			}
+			if event.Duration > 0 {
+				stats.latencyTotal += event.Duration
+				stats.latencySamples++
+				if event.Duration > stats.aggregate.MaxLatency {
+					stats.aggregate.MaxLatency = event.Duration
+				}
+			}
+		}
 		if event.StatusCode > 0 {
 			statuses[strconv.Itoa(event.StatusCode)]++
 		}
@@ -220,6 +258,18 @@ func AggregateRequests(events []Event, since time.Time) RequestSummary {
 	for value, count := range statuses {
 		result.StatusCodes = append(result.StatusCodes, CountByDimension{Value: value, Count: count})
 	}
+	for _, stats := range routes {
+		if stats.latencySamples > 0 {
+			stats.aggregate.AverageLatency = stats.latencyTotal / time.Duration(stats.latencySamples)
+		}
+		result.Routes = append(result.Routes, stats.aggregate)
+	}
+	sort.Slice(result.Routes, func(i, j int) bool {
+		a, b := result.Routes[i], result.Routes[j]
+		if a.Count != b.Count { return a.Count > b.Count }
+		if a.Service != b.Service { return a.Service < b.Service }
+		return a.Route < b.Route
+	})
 	sort.Slice(result.Outcomes, func(i, j int) bool {
 		if result.Outcomes[i].Count == result.Outcomes[j].Count {
 			return result.Outcomes[i].Value < result.Outcomes[j].Value
