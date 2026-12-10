@@ -78,7 +78,7 @@ func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
 			return nil
 		}
 		for _, method := range methods {
-			policies[managementPolicyKey(method, pathTemplate)] = managementRequiredRole(method, pathTemplate)
+			if permission, ok := managementEndpointPermissions[managementPolicyKey(method, pathTemplate)]; ok {\n\t\t\t\tpolicies[managementPolicyKey(method, pathTemplate)] = permission\n\t\t\t}
 		}
 		return nil
 	})
@@ -197,20 +197,20 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			// silently grant administrator privileges.
 			role = ""
 		}
-		if requiredRole == "" || !managementRoleAllows(role, requiredRole) {
+		if !managementPermissionAllows(role, requiredRole) {
 			if api.logger != nil {
 				api.logger.Warn("Management authorization denied",
 					zap.String("username", username),
 					zap.String("role", role),
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path),
-					zap.String("required_role", requiredRole),
+					zap.String("required_permission", requiredRole),
 				)
 			}
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if requiredRole != managementRoleViewer && api.logger != nil {
+		if !managementPermissionAllows(managementRoleViewer, requiredRole) && api.logger != nil {
 			api.logger.Info("Management mutation authorized",
 				zap.String("username", username),
 				zap.String("role", role),
