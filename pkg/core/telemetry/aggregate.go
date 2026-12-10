@@ -58,7 +58,7 @@ type bucketKey struct{ service, route, limitType, keyType, bucketID, bucketClass
 // AggregateRateLimits groups rate-limit events into stable, sorted summaries.
 // An optional since timestamp excludes older retained events.
 func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
-	result := RateLimitSummary{Since: since.UTC()}
+	result := RateLimitSummary{Since: since.UTC(), Types: []CountByDimension{}, Routes: []RouteAggregate{}, Buckets: []BucketAggregate{}}
 	types := make(map[string]uint64)
 	routes := make(map[routeKey]*RouteAggregate)
 	buckets := make(map[bucketKey]*BucketAggregate)
@@ -131,7 +131,7 @@ func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
 
 // AggregatePolicies groups policy events into stable, sorted summaries.
 func AggregatePolicies(events []Event, since time.Time) PolicySummary {
-	result := PolicySummary{Since: since.UTC()}
+	result := PolicySummary{Since: since.UTC(), Reasons: []CountByDimension{}, Routes: []RouteAggregate{}}
 	reasons := make(map[string]uint64)
 	routes := make(map[routeKey]*RouteAggregate)
 	for _, event := range events {
