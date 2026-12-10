@@ -17,6 +17,7 @@ type RouteAggregate struct {
 	Route         string `json:"route,omitempty"`
 	Count         uint64 `json:"count"`
 	QueueWaitTotal time.Duration `json:"-"`
+	QueueWaitSamples uint64 `json:"-"`
 	AverageQueueWait time.Duration `json:"average_queue_wait,omitempty"`
 	MaxQueueWait time.Duration `json:"max_queue_wait,omitempty"`
 }
@@ -77,6 +78,7 @@ func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
 		route.Count++
 		if event.QueueWait > 0 {
 			route.QueueWaitTotal += event.QueueWait
+			route.QueueWaitSamples++
 			if event.QueueWait > route.MaxQueueWait {
 				route.MaxQueueWait = event.QueueWait
 			}
@@ -102,7 +104,7 @@ func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
 	})
 	for _, route := range routes {
 		if route.Count > 0 && route.QueueWaitTotal > 0 {
-			route.AverageQueueWait = route.QueueWaitTotal / time.Duration(route.Count)
+			route.AverageQueueWait = route.QueueWaitTotal / time.Duration(route.QueueWaitSamples)
 		}
 		result.Routes = append(result.Routes, *route)
 	}
