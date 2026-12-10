@@ -155,9 +155,9 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			}
 		}
 		api.mu.RLock()
-		requiredRole, policyRegistered := api.managementPolicies[managementPolicyKey(r.Method, pathTemplate)]
+		requiredPermission, policyRegistered := api.managementPolicies[managementPolicyKey(r.Method, pathTemplate)]
 		api.mu.RUnlock()
-		if !policyRegistered || requiredRole == "" {
+		if !policyRegistered || requiredPermission == "" {
 			http.Error(w, "management route is not authorized", http.StatusForbidden)
 			return
 		}
@@ -171,14 +171,14 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			// silently grant administrator privileges.
 			role = ""
 		}
-		if !managementPermissionAllows(role, requiredRole) {
+		if !managementPermissionAllows(role, requiredPermission) {
 			if api.logger != nil {
 				api.logger.Warn("Management authorization denied",
 					zap.String("username", username),
 					zap.String("role", role),
 					zap.String("method", r.Method),
 					zap.String("path", r.URL.Path),
-					zap.String("required_permission", requiredRole),
+					zap.String("required_permission", requiredPermission),
 				)
 			}
 			http.Error(w, "forbidden", http.StatusForbidden)
