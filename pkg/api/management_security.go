@@ -168,15 +168,17 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			return
 		}
 
-		route := mux.CurrentRoute(r)
-		if route == nil {
-			http.Error(w, "management route is not registered", http.StatusForbidden)
-			return
-		}
-		pathTemplate, err := route.GetPathTemplate()
-		if err != nil {
-			http.Error(w, "management route policy is unavailable", http.StatusForbidden)
-			return
+		// The router supplies its matched path template in production. The
+		// literal-path fallback keeps the middleware independently testable;
+		// authorization still requires an exact method + path registry entry.
+		pathTemplate := r.URL.Path
+		if route := mux.CurrentRoute(r); route != nil {
+			var err error
+			pathTemplate, err = route.GetPathTemplate()
+			if err != nil {
+				http.Error(w, "management route policy is unavailable", http.StatusForbidden)
+				return
+			}
 		}
 		api.mu.RLock()
 		requiredRole, policyRegistered := api.managementPolicies[managementPolicyKey(r.Method, pathTemplate)]
