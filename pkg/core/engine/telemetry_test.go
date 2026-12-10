@@ -20,13 +20,14 @@ func TestExecutionContextRecordsRouteScopedEvent(t *testing.T) {
 		recorded = event
 		return nil
 	})
+	ctx.SetState("service_name", "billing")
 
 	ctx.RecordTelemetryEvent(telemetry.Event{
 		Kind: telemetry.KindRateLimit, Outcome: "limited",
 		Reason: "limit_exceeded", Duration: 3 * time.Millisecond,
 	})
 
-	if recorded.Kind != telemetry.KindRateLimit || recorded.Route != "route-42" {
+	if recorded.Kind != telemetry.KindRateLimit || recorded.Route != "route-42" || recorded.Service != "billing" {
 		t.Fatalf("unexpected telemetry event: %+v", recorded)
 	}
 	if recorded.Outcome != "limited" || recorded.Reason != "limit_exceeded" {

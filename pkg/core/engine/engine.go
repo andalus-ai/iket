@@ -276,6 +276,13 @@ func (c *ExecutionContext) RecordTelemetryEvent(event telemetry.Event) {
 	if event.Route == "" {
 		event.Route = c.RouteID
 	}
+	if event.Service == "" {
+		if service, ok := c.GetState("service_name"); ok {
+			if name, ok := service.(string); ok {
+				event.Service = name
+			}
+		}
+	}
 	_ = c.Telemetry.Record(event)
 }
 
