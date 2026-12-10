@@ -52,7 +52,7 @@ func TestAggregatePoliciesFiltersKindsAndSorts(t *testing.T) {
 func TestAggregateEmptyInputReturnsNonNilSlices(t *testing.T) {
 	rate := AggregateRateLimits(nil, time.Time{})
 	policy := AggregatePolicies(nil, time.Time{})
-	if rate.Total != 0 || policy.Total != 0 {
+	if rate.Total != 0 || policy.Total != 0 || rate.Types == nil || rate.Routes == nil || rate.Buckets == nil || policy.Reasons == nil || policy.Routes == nil {
 		t.Fatalf("expected empty summaries: rate=%+v policy=%+v", rate, policy)
 	}
 }
