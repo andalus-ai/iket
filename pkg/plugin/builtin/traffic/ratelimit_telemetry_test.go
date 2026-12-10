@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestRateLimitPluginEmitsTypedTelemetryWithoutBucketSecrets(t *testing.T) {
 	}
 
 	recorder := telemetry.NewRecorder(4)
-	ctx := engine.NewExecutionContext(t.Context(), "request-id", "192.0.2.1", "billing:/v1/pay")
+	ctx := engine.NewExecutionContext(context.Background(), "request-id", "192.0.2.1", "billing:/v1/pay")
 	ctx.Telemetry = recorder
 	ctx.SetState("service_name", "billing")
 
@@ -40,10 +41,8 @@ func TestRateLimitPluginEmitsTypedTelemetryWithoutBucketSecrets(t *testing.T) {
 		t.Fatalf("expected allowed and limited events, got %+v", snapshot)
 	}
 	allowed, limited := snapshot.Events[0], snapshot.Events[1]
-	if allowed.Service != "" {
-		// The engine enriches events before recording; direct plugin execution
-		// deliberately exercises the plugin contract without that enrichment.
-		t.Fatalf("plugin should not invent service identity: %+v", allowed)
+	if allowed.Service != "billing" || limited.Service != "billing" {
+		t.Fatalf("service metadata should be attached by the execution context: allowed=%+v limited=%+v", allowed, limited)
 	}
 	if allowed.Kind != telemetry.KindRateLimit || allowed.Outcome != "allowed" ||
 		allowed.LimitType != "token_bucket" || allowed.KeyType != string(StrategyPerRoute) {
