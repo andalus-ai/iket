@@ -1754,7 +1754,7 @@ func TestApproveProposalEmitsNotificationWebhook(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1836,7 +1836,7 @@ func TestApproveProposalEmitsSlackFormattedNotification(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1907,7 +1907,7 @@ func TestApproveProposalRetriesWebhookAndPersistsDeliveryHistory(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -1977,7 +1977,7 @@ func TestReplayNotificationDeliveryCreatesNewDeliveryRecord(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
