@@ -1,6 +1,10 @@
 package api
 
-import "github.com/gorilla/mux"
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+)
 
 // RegisterRoutes registers all management API routes
 func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
@@ -11,6 +15,11 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 	// can complete. Actual requests still pass through management mTLS + RBAC.
 	v1.Use(api.managementCORSMiddleware)
 	v1.Use(api.managementSecurityMiddleware)
+
+	// Gorilla Mux applies subrouter middleware only after a route matches.
+	// This method-constrained catch-all lets OPTIONS preflights reach CORS
+	// middleware without adding OPTIONS to every individual endpoint.
+	v1.PathPrefix("/").Handler(http.NotFoundHandler()).Methods(http.MethodOptions)
 
 	// Gateway management
 	v1.HandleFunc("/gateway/status", api.getGatewayStatus).Methods("GET")
@@ -169,5 +178,6 @@ func (api *ManagementAPI) RegisterEnrollmentRoutes(router *mux.Router) {
 	// Enrollment is a separate listener and has its own opt-in origin policy.
 	// No browser origin is trusted unless explicitly configured.
 	v1.Use(api.enrollmentCORSMiddleware)
-	v1.HandleFunc("/enroll", api.enrollClientCertificate).Methods("POST")
+	v1.Handle("/enroll", http.NotFoundHandler()).Methods(http.MethodOptions)
+	v1.HandleFunc("/enroll", api.enrollClientCertificate).Methods(http.MethodPost)
 }
