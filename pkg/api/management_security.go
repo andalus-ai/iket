@@ -77,8 +77,18 @@ func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
 		if err != nil {
 			return nil
 		}
-		for _, method := range methods {
-			if permission, ok := managementEndpointPermissions[managementPolicyKey(method, pathTemplate)]; ok {\n\t\t\t\tpolicies[managementPolicyKey(method, pathTemplate)] = permission\n\t\t\t}
+		permission, declared := managementEndpointPermissions[managementPolicyKey(methods[0], pathTemplate)]
+		if !declared {
+			name, nameErr := route.GetName()
+			if nameErr == nil && strings.HasPrefix(name, "iket.permission:") {
+				permission = strings.TrimPrefix(name, "iket.permission:")
+				declared = true
+			}
+		}
+		if declared {
+			for _, method := range methods {
+				policies[managementPolicyKey(method, pathTemplate)] = permission
+			}
 		}
 		return nil
 	})
