@@ -41,6 +41,8 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 	v1.HandleFunc("/gateway/config/self-test", api.selfTestGatewayConfig).Methods("GET")
 	v1.HandleFunc("/gateway/reload", api.reloadGateway).Methods("POST")
 	v1.HandleFunc("/gateway/metrics", api.getGatewayMetrics).Methods("GET")
+	v1.HandleFunc("/gateway/telemetry/rate-limits", api.getGatewayRateLimitTelemetry).Methods("GET")
+	v1.HandleFunc("/gateway/telemetry/policies", api.getGatewayPolicyTelemetry).Methods("GET")
 	v1.HandleFunc("/gateway/backends", api.getGatewayBackends).Methods("GET")
 	v1.HandleFunc("/gateway/route-policy", api.getGatewayRoutePolicy).Methods("GET")
 	v1.HandleFunc("/gateway/route-policy/diff", api.diffGatewayRoutePolicy).Methods("GET")
