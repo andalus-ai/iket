@@ -141,11 +141,15 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 		}
 
 		requiredRole := managementRequiredRole(r.Method, r.URL.Path)
-		role := security.BasicAuthRoles[username]
-		if role == "" {
-			// Backward compatibility: existing authenticated operators retain
-			// their previous full-management access until roles are configured.
+		role, roleAssigned := security.BasicAuthRoles[username]
+		if len(security.BasicAuthRoles) == 0 {
+			// Backward compatibility: installations that have not enabled
+			// role assignments retain the historical authenticated-admin behavior.
 			role = managementRoleAdmin
+		} else if !roleAssigned || role == "" {
+			// Once RBAC is configured, an omitted or empty assignment must not
+			// silently grant administrator privileges.
+			role = ""
 		}
 		if requiredRole == "" || !managementRoleAllows(role, requiredRole) {
 			if api.logger != nil {

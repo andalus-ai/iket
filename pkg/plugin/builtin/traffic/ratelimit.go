@@ -195,7 +195,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
-		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "limit_exceeded", Duration: time.Since(started)})
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "limit_exceeded", LimitType: "token_bucket", KeyType: string(p.strategy), Duration: time.Since(started)})
 		return fmt.Errorf("rate limit exceeded for %s", key)
 	}
 
@@ -213,7 +213,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
-		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "retry_delay", Duration: time.Since(started)})
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "retry_delay", LimitType: "token_bucket", KeyType: string(p.strategy), QueueWait: delay, Duration: time.Since(started)})
 		return fmt.Errorf("rate limit exceeded, retry after %s", delay)
 	}
 
@@ -230,7 +230,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 		logging.String("request_id", ctx.RequestID),
 	)
 
-	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "allowed", Duration: time.Since(started)})
+	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "allowed", LimitType: "token_bucket", KeyType: string(p.strategy), Duration: time.Since(started)})
 	return nil
 }
 
