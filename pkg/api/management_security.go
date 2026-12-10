@@ -77,10 +77,13 @@ func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
 		if err != nil {
 			return nil
 		}
-		permission, declared := managementEndpointPermissions[managementPolicyKey(methods[0], pathTemplate)]
+		permission, declared := "", false
+		if len(methods) > 0 {
+			permission, declared = managementEndpointPermissions[managementPolicyKey(methods[0], pathTemplate)]
+		}
 		if !declared {
-			name, nameErr := route.GetName()
-			if nameErr == nil && strings.HasPrefix(name, "iket.permission:") {
+			name := route.GetName()
+			if strings.HasPrefix(name, "iket.permission:") {
 				permission = strings.TrimPrefix(name, "iket.permission:")
 				declared = true
 			}
@@ -93,45 +96,6 @@ func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
 		return nil
 	})
 	return policies
-}
-
-// managementRequiredRole returns the minimum role for a management request.
-// Unknown methods are denied rather than treated as read-only.
-func managementRequiredRole(method, path string) string {
-	path = strings.TrimPrefix(path, "/api/v1")
-	if isManagementAdminPath(path) {
-		return managementRoleAdmin
-	}
-	switch method {
-	case http.MethodGet, http.MethodHead:
-		return managementRoleViewer
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-		return managementRoleOperator
-	default:
-		return ""
-	}
-}
-
-func isManagementAdminPath(path string) bool {
-	for _, prefix := range []string{
-		"/gateway/config",
-		"/certificates",
-		"/enrollment",
-		"/clients",
-		"/backup",
-		"/revisions", // revision records contain complete configuration snapshots, including secrets
-		"/configuration-audit", // audit metadata and integrity diagnostics are restricted to administrators
-		"/extensions",
-		"/plugins", // plugin configuration and lifecycle can execute privileged code
-	} {
-		if path == prefix || strings.HasPrefix(path, prefix+"/") {
-			return true
-		}
-	}
-	if strings.HasSuffix(path, "/restore") {
-		return true
-	}
-	return false
 }
 
 func managementRoleAllows(role, required string) bool {
