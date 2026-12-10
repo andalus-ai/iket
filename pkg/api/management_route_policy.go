@@ -14,6 +14,7 @@ import (
 // Gorilla Mux path template; no method-based or prefix-based fallback grants
 // access. Add a declaration whenever a built-in endpoint is added.
 var managementEndpointPermissions = map[string]string{
+	"OPTIONS /api/v1/": "gateway.read",
 	"GET /api/v1/gateway/status": "gateway.read",
 	"GET /api/v1/gateway/edition": "gateway.read",
 	"GET /api/v1/gateway/capabilities": "gateway.read",

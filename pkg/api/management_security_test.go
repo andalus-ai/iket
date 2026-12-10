@@ -213,9 +213,9 @@ func TestBuildManagementPolicyRegistry(t *testing.T) {
 		key  string
 		want string
 	}{
-		{managementPolicyKey(http.MethodGet, "/api/v1/gateway/status"), managementRoleViewer},
-		{managementPolicyKey(http.MethodPut, "/api/v1/gateway/config"), managementRoleAdmin},
-		{managementPolicyKey(http.MethodGet, "/api/v1/routes/{id}"), managementRoleViewer},
+		{managementPolicyKey(http.MethodGet, "/api/v1/gateway/status"), "gateway.read"},
+		{managementPolicyKey(http.MethodPut, "/api/v1/gateway/config"), "gateway.config.write"},
+		{managementPolicyKey(http.MethodGet, "/api/v1/routes/{id}"), "gateway.read"},
 	}
 	for _, test := range tests {
 		if got := policies[test.key]; got != test.want {

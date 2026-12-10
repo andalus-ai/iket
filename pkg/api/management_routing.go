@@ -1,8 +1,9 @@
 package api
 
 import (
-	"github.com/gorilla/mux"
 	"net/http"
+
+	"github.com/gorilla/mux"
 )
 
 // RegisterRoutes registers all management API routes
@@ -10,24 +11,15 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 	// API v1 routes
 	v1 := router.PathPrefix("/api/v1").Subrouter()
 
-	// CORS must run before authentication so browser preflight requests can
-	// complete; every non-preflight management request remains protected.
-	// Add CORS middleware for management API
-	v1.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-
-			if r.Method == "OPTIONS" {
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-
-			next.ServeHTTP(w, r)
-		})
-	})
+	// CORS runs before authentication so explicitly allowed browser preflights
+	// can complete. Actual requests still pass through management mTLS + RBAC.
+	v1.Use(api.managementCORSMiddleware)
 	v1.Use(api.managementSecurityMiddleware)
+
+	// Gorilla Mux applies subrouter middleware only after a route matches.
+	// This method-constrained catch-all lets OPTIONS preflights reach CORS
+	// middleware without adding OPTIONS to every individual endpoint.
+	v1.PathPrefix("/").Handler(http.NotFoundHandler()).Methods(http.MethodOptions)
 
 	// Gateway management
 	v1.HandleFunc("/gateway/status", api.getGatewayStatus).Methods("GET")
@@ -183,17 +175,9 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 
 func (api *ManagementAPI) RegisterEnrollmentRoutes(router *mux.Router) {
 	v1 := router.PathPrefix("/api/v1").Subrouter()
-	v1.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-			if r.Method == "OPTIONS" {
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-	v1.HandleFunc("/enroll", api.enrollClientCertificate).Methods("POST")
+	// Enrollment is a separate listener and has its own opt-in origin policy.
+	// No browser origin is trusted unless explicitly configured.
+	v1.Use(api.enrollmentCORSMiddleware)
+	v1.Handle("/enroll", http.NotFoundHandler()).Methods(http.MethodOptions)
+	v1.HandleFunc("/enroll", api.enrollClientCertificate).Methods(http.MethodPost)
 }
