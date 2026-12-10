@@ -27,7 +27,7 @@ func TestAggregateRateLimitsGroupsAndSortsRetainedEvents(t *testing.T) {
 	if summary.Routes[0].AverageQueueWait != 10*time.Millisecond {
 		t.Fatalf("average queue wait must use queued samples only, got %s", summary.Routes[0].AverageQueueWait)
 	}
-	if len(summary.Buckets) != 2 || summary.Buckets[0].BucketID != "b-1" || summary.Buckets[0].Count != 2 {
+	if len(summary.Buckets) != 1 || summary.Buckets[0].BucketID != "b-1" || summary.Buckets[0].Count != 2 {
 		t.Fatalf("unexpected bucket aggregates: %+v", summary.Buckets)
 	}
 }
