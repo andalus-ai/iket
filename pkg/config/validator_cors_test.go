@@ -19,6 +19,7 @@ func TestSecurityCORSValidation(t *testing.T) {
 			},
 		},
 		{name: "rejects wildcard management origin", security: SecurityConfig{ManagementCORS: &CORSConfig{AllowedOrigins: []string{"*"}}}, wantErr: "allowedOrigins"},
+		{name: "rejects wildcard subdomain origin", security: SecurityConfig{ManagementCORS: &CORSConfig{AllowedOrigins: []string{"https://*.example.com"}}}, wantErr: "allowedOrigins"},
 		{name: "rejects path in origin", security: SecurityConfig{ManagementCORS: &CORSConfig{AllowedOrigins: []string{"https://console.example.com/app"}}}, wantErr: "allowedOrigins"},
 		{name: "rejects enrollment GET", security: SecurityConfig{EnrollmentCORS: &CORSConfig{AllowedOrigins: []string{"https://enroll.example.com"}, AllowedMethods: []string{"GET"}}}, wantErr: "allowedMethods"},
 		{name: "rejects wildcard headers", security: SecurityConfig{ManagementCORS: &CORSConfig{AllowedOrigins: []string{"https://console.example.com"}, AllowedHeaders: []string{"*"}}}, wantErr: "headers"},
