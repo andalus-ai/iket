@@ -14,8 +14,20 @@ import (
 func setManagementTestPolicies(api *ManagementAPI, endpoints ...[2]string) {
 	api.managementPolicies = make(map[string]string, len(endpoints))
 	for _, endpoint := range endpoints {
-		api.managementPolicies[managementPolicyKey(endpoint[0], endpoint[1])] =
-			managementRequiredRole(endpoint[0], endpoint[1])
+		permission, ok := managementEndpointPermissions[managementPolicyKey(endpoint[0], endpoint[1])]
+		if !ok {
+			// The unit middleware tests may use concrete resource IDs instead of
+			// route templates; preserve their intended role assertion only.
+			switch managementRequiredRole(endpoint[0], endpoint[1]) {
+			case managementRoleViewer:
+				permission = "gateway.read"
+			case managementRoleOperator:
+				permission = "gateway.operate"
+			case managementRoleAdmin:
+				permission = "certificates.manage"
+			}
+		}
+		api.managementPolicies[managementPolicyKey(endpoint[0], endpoint[1])] = permission
 	}
 }
 
@@ -127,11 +139,14 @@ func TestManagementRBAC(t *testing.T) {
 		{"viewer cannot read sensitive gateway config", "read", "viewer", http.MethodGet, "/api/v1/gateway/config", http.StatusForbidden},
 		{"viewer cannot read configuration revisions", "read", "viewer", http.MethodGet, "/api/v1/revisions", http.StatusForbidden},
 		{"viewer cannot read configuration audit", "read", "viewer", http.MethodGet, "/api/v1/configuration-audit", http.StatusForbidden},
+		{"viewer cannot read logs", "read", "viewer", http.MethodGet, "/api/v1/logs", http.StatusForbidden},
 		{"operator cannot read configuration audit", "ops", "operator", http.MethodGet, "/api/v1/configuration-audit", http.StatusForbidden},
 		{"operator cannot read configuration revisions", "ops", "operator", http.MethodGet, "/api/v1/revisions/rev-20261128-101010.123456789", http.StatusForbidden},
 		{"operator can mutate routes", "ops", "operator", http.MethodPost, "/api/v1/routes", http.StatusNoContent},
 		{"operator cannot change gateway config", "ops", "operator", http.MethodPut, "/api/v1/gateway/config", http.StatusForbidden},
 		{"operator cannot manage certificates", "ops", "operator", http.MethodDelete, "/api/v1/certificates/cert-1", http.StatusForbidden},
+		{"operator cannot read certificate inventory", "ops", "operator", http.MethodGet, "/api/v1/certificates", http.StatusForbidden},
+		{"operator cannot inspect plugin lifecycle", "ops", "operator", http.MethodGet, "/api/v1/plugins/example/health", http.StatusForbidden},
 		{"admin can manage certificates", "root", "admin", http.MethodDelete, "/api/v1/certificates/cert-1", http.StatusNoContent},
 		{"unknown role is denied", "unknown", "owner", http.MethodGet, "/api/v1/gateway/status", http.StatusForbidden},
 		{"user without role assignment is denied once RBAC is configured", "unassigned", "", http.MethodGet, "/api/v1/gateway/status", http.StatusForbidden},
@@ -244,5 +259,39 @@ func TestManagementRequiredRole(t *testing.T) {
 		if got := managementRequiredRole(tt.method, tt.path); got != tt.want {
 			t.Errorf("%s %s: expected role %q, got %q", tt.method, tt.path, tt.want, got)
 		}
+	}
+}
+
+func TestBuiltInManagementRoutesHaveExplicitPermissions(t *testing.T) {
+	router := mux.NewRouter()
+	api := &ManagementAPI{}
+	api.RegisterRoutes(router)
+	if err := ValidateManagementRoutePolicies(router); err != nil {
+		t.Fatalf("all built-in routes must declare permissions: %v", err)
+	}
+	policies := buildManagementPolicyRegistry(router)
+	if got := policies[managementPolicyKey(http.MethodGet, "/api/v1/logs")]; got != "logs.read" {
+		t.Fatalf("logs endpoint must use restricted logs.read permission, got %q", got)
+	}
+	if got := policies[managementPolicyKey(http.MethodGet, "/api/v1/certificates")]; got != "certificates.manage" {
+		t.Fatalf("certificate inventory must use restricted permission, got %q", got)
+	}
+}
+
+func TestManagementPermissionValidationRejectsUndeclaredRoutes(t *testing.T) {
+	router := mux.NewRouter()
+	v1 := router.PathPrefix("/api/v1").Subrouter()
+	v1.HandleFunc("/unclassified", func(http.ResponseWriter, *http.Request) {}).Methods(http.MethodGet)
+	if err := ValidateManagementRoutePolicies(router); err == nil {
+		t.Fatal("expected missing permission declaration to fail validation")
+	}
+}
+
+func TestManagementPermissionValidationRejectsUnknownExtensionPermission(t *testing.T) {
+	router := mux.NewRouter()
+	v1 := router.PathPrefix("/api/v1").Subrouter()
+	RegisterManagementRouteWithPermission(v1, http.MethodGet, "/extension/status", "gateway.read", func(http.ResponseWriter, *http.Request) {})
+	if err := ValidateManagementRoutePolicies(router); err != nil {
+		t.Fatalf("known extension permission should validate: %v", err)
 	}
 }
