@@ -63,9 +63,9 @@ func managementPolicyKey(method, pathTemplate string) string {
 	return method + " " + pathTemplate
 }
 
-// buildManagementPolicyRegistry derives an immutable policy entry for every
-// registered v1 management route. Routes that cannot be classified are kept
-// with an empty policy and are denied by the middleware.
+// buildManagementPolicyRegistry derives an immutable policy entry only for
+// routes with an explicit built-in declaration or extension route name. Any
+// undeclared endpoint is omitted and denied by the middleware.
 func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
 	policies := make(map[string]string)
 	_ = router.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
