@@ -6,6 +6,8 @@ type SecurityConfig struct {
 	EnableBasicAuth                                    bool                                                         `yaml:"enableBasicAuth"`
 	BasicAuthUsers                                     map[string]string                                            `yaml:"basicAuthUsers"`
 	BasicAuthRoles                                     map[string]string                                            `yaml:"basicAuthRoles,omitempty" json:"basicAuthRoles,omitempty"` // username: viewer|operator|admin
+	ManagementCORS                                     *CORSConfig                                                  `yaml:"managementCORS,omitempty" json:"management_cors,omitempty"`
+	EnrollmentCORS                                     *CORSConfig                                                  `yaml:"enrollmentCORS,omitempty" json:"enrollment_cors,omitempty"`
 	IPWhitelist                                        []string                                                     `yaml:"ipWhitelist"`
 	Headers                                            map[string]string                                            `yaml:"headers"`
 	Clients                                            map[string]string                                            `yaml:"clients"` // clientID: clientSecret
