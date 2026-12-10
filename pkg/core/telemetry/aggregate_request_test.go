@@ -34,3 +34,27 @@ func TestAggregateRequestsInitializesEmptyCollectionsAndUnknownOutcome(t *testin
 		t.Fatalf("expected initialized collections: %+v", got)
 	}
 }
+
+func TestAggregateRequestsGroupsByStableServiceAndRoute(t *testing.T) {
+	now := time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC)
+	events := []Event{
+		{Kind: KindRequest, At: now, Service: "catalog", Route: "items", Outcome: "success", Duration: 10 * time.Millisecond},
+		{Kind: KindRequest, At: now, Service: "catalog", Route: "items", Outcome: "error", Duration: 30 * time.Millisecond},
+		{Kind: KindRequest, At: now, Service: "billing", Route: "charge", Outcome: "error", Duration: 50 * time.Millisecond},
+		{Kind: KindRequest, At: now, Outcome: "success", Duration: time.Millisecond},
+	}
+	got := AggregateRequests(events, time.Time{})
+	if got.Total != 4 || len(got.Routes) != 2 {
+		t.Fatalf("unexpected route summary: %+v", got)
+	}
+	first := got.Routes[0]
+	if first.Service != "catalog" || first.Route != "items" || first.Count != 2 || first.ErrorCount != 1 {
+		t.Fatalf("unexpected first route aggregate: %+v", first)
+	}
+	if first.AverageLatency != 20*time.Millisecond || first.MaxLatency != 30*time.Millisecond {
+		t.Fatalf("unexpected route latency stats: %+v", first)
+	}
+	if got.Routes[1].Service != "billing" || got.Routes[1].Route != "charge" {
+		t.Fatalf("expected deterministic tie ordering, got %+v", got.Routes)
+	}
+}

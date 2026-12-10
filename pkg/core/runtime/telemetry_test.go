@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 )
@@ -68,5 +69,36 @@ func TestRuntimeTelemetrySnapshotIsAvailableBeforeAnyEvents(t *testing.T) {
 	snapshot := gateway.TelemetrySnapshot(time.Time{})
 	if snapshot.TotalEvents != 0 || snapshot.Events == nil || snapshot.ByKind == nil {
 		t.Fatalf("expected initialized empty snapshot, got %+v", snapshot)
+	}
+}
+
+func TestAccessLogMiddlewareAttributesCompiledServiceAndRoute(t *testing.T) {
+	gateway := &Gateway{
+		logger:    logging.NewLogger(false),
+		telemetry: telemetry.NewRecorder(8),
+	}
+	gateway.current.Store(&compiler.CompiledConfig{
+		Routes: []*compiler.CompiledRoute{{
+			ID:      "catalog-items",
+			Path:    "/items",
+			Methods: []string{http.MethodGet},
+			Enabled: true,
+			Metadata: map[string]interface{}{
+				"service": "catalog",
+			},
+		}},
+	})
+	handler := gateway.accessLogMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/items", nil))
+
+	snapshot := gateway.TelemetrySnapshot(time.Time{})
+	if len(snapshot.Events) != 1 {
+		t.Fatalf("expected one request event, got %+v", snapshot)
+	}
+	event := snapshot.Events[0]
+	if event.Service != "catalog" || event.Route != "catalog-items" {
+		t.Fatalf("expected stable service/route dimensions, got %+v", event)
 	}
 }

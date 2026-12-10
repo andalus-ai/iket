@@ -408,8 +408,17 @@ func (g *Gateway) accessLogMiddleware() func(http.Handler) http.Handler {
 				outcome = "error"
 			}
 			if g.telemetry != nil {
+				var serviceName, routeID string
+				if cfg := g.getCurrentConfig(); cfg != nil {
+					if route := g.matchRoute(cfg, r); route != nil {
+						routeID = route.ID
+						serviceName, _ = route.Metadata["service"].(string)
+					}
+				}
 				_ = g.telemetry.Record(telemetry.Event{
 					Kind:       telemetry.KindRequest,
+					Service:    serviceName,
+					Route:      routeID,
 					Outcome:    outcome,
 					StatusCode: wrapped.statusCode,
 					Duration:   duration,
