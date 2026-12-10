@@ -38,7 +38,6 @@ func (api *ManagementAPI) getGatewayPolicyTelemetry(w http.ResponseWriter, r *ht
 	api.writeJSON(w, api.gateway.PolicyTelemetry(since))
 }
 
-
 // getGatewayRequestTelemetry returns request outcomes and latency statistics
 // over the bounded in-memory event history, not durable lifetime totals.
 func (api *ManagementAPI) getGatewayRequestTelemetry(w http.ResponseWriter, r *http.Request) {
