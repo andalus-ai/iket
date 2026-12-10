@@ -22,6 +22,8 @@ const (
 func (api *ManagementAPI) SetSecurityConfig(security config.SecurityConfig) {
 	security.BasicAuthUsers = cloneBasicAuthUsers(security.BasicAuthUsers)
 	security.BasicAuthRoles = cloneBasicAuthRoles(security.BasicAuthRoles)
+	security.ManagementCORS = cloneCORSConfig(security.ManagementCORS)
+	security.EnrollmentCORS = cloneCORSConfig(security.EnrollmentCORS)
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	api.security = &security
@@ -36,6 +38,18 @@ func cloneBasicAuthUsers(users map[string]string) map[string]string {
 		cloned[username] = password
 	}
 	return cloned
+}
+
+func cloneCORSConfig(cors *config.CORSConfig) *config.CORSConfig {
+	if cors == nil {
+		return nil
+	}
+	cloned := *cors
+	cloned.AllowedOrigins = append([]string(nil), cors.AllowedOrigins...)
+	cloned.AllowedMethods = append([]string(nil), cors.AllowedMethods...)
+	cloned.AllowedHeaders = append([]string(nil), cors.AllowedHeaders...)
+	cloned.ExposedHeaders = append([]string(nil), cors.ExposedHeaders...)
+	return &cloned
 }
 
 func cloneBasicAuthRoles(roles map[string]string) map[string]string {
