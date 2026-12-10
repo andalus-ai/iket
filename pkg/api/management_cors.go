@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/bhangun/iket/pkg/config"
@@ -143,8 +144,7 @@ func setCORSResponseHeaders(headers http.Header, policy *config.CORSConfig, orig
 		headers.Set("Access-Control-Allow-Headers", strings.Join(allowedHeaders, ", "))
 	}
 	if policy.MaxAge > 0 {
-		headers.Set("Access-Control-Max-Age", strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(http.CanonicalHeaderKey("Access-Control-Max-Age")), "")))
-		headers.Set("Access-Control-Max-Age", fmtInt(policy.MaxAge))
+		headers.Set("Access-Control-Max-Age", strconv.Itoa(policy.MaxAge))
 	}
 }
 
