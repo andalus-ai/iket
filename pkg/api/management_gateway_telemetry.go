@@ -37,3 +37,14 @@ func (api *ManagementAPI) getGatewayPolicyTelemetry(w http.ResponseWriter, r *ht
 	}
 	api.writeJSON(w, api.gateway.PolicyTelemetry(since))
 }
+
+// getGatewayRequestTelemetry returns request outcomes and latency statistics
+// over the bounded in-memory event history, not durable lifetime totals.
+func (api *ManagementAPI) getGatewayRequestTelemetry(w http.ResponseWriter, r *http.Request) {
+	since, err := telemetrySince(r)
+	if err != nil {
+		api.writeError(w, "since must be an RFC3339 timestamp", http.StatusBadRequest)
+		return
+	}
+	api.writeJSON(w, api.gateway.RequestTelemetry(since))
+}
