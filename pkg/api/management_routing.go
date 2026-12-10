@@ -173,6 +173,12 @@ func (api *ManagementAPI) RegisterRoutes(router *mux.Router) {
 	v1.HandleFunc("/clients/{key}", api.removeClient).Methods("DELETE")
 
 	api.registerManagementRouteExtensions(v1)
+
+	// Freeze the endpoint authorization registry only after core and extension
+	// routes have been registered, so newly added routes cannot bypass policy.
+	api.mu.Lock()
+	api.managementPolicies = buildManagementPolicyRegistry(router)
+	api.mu.Unlock()
 }
 
 func (api *ManagementAPI) RegisterEnrollmentRoutes(router *mux.Router) {

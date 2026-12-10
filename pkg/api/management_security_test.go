@@ -8,7 +8,16 @@ import (
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
+	"github.com/gorilla/mux"
 )
+
+func setManagementTestPolicies(api *ManagementAPI, endpoints ...[2]string) {
+	api.managementPolicies = make(map[string]string, len(endpoints))
+	for _, endpoint := range endpoints {
+		api.managementPolicies[managementPolicyKey(endpoint[0], endpoint[1])] =
+			managementRequiredRole(endpoint[0], endpoint[1])
+	}
+}
 
 func TestManagementSecurityMiddleware(t *testing.T) {
 	security := config.SecurityConfig{
@@ -17,6 +26,7 @@ func TestManagementSecurityMiddleware(t *testing.T) {
 	}
 	api := &ManagementAPI{}
 	api.SetSecurityConfig(security)
+	setManagementTestPolicies(api, [2]string{http.MethodGet, "/api/v1/gateway/status"})
 
 	nextCalled := false
 	handler := api.managementSecurityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +146,11 @@ func TestManagementRBAC(t *testing.T) {
 		BasicAuthUsers: users,
 		BasicAuthRoles: roles,
 	})
+	endpoints := make([][2]string, 0, len(tests))
+	for _, test := range tests {
+		endpoints = append(endpoints, [2]string{test.method, test.path})
+	}
+	setManagementTestPolicies(api, endpoints...)
 	// Verify SetSecurityConfig retained an immutable snapshot.
 	roles["read"] = "admin"
 	users["read"] = "changed"
@@ -165,6 +180,7 @@ func TestManagementRBACLegacyConfigurationKeepsAdminFallback(t *testing.T) {
 		EnableBasicAuth: true,
 		BasicAuthUsers: map[string]string{"legacy": "legacy-secret"},
 	})
+	setManagementTestPolicies(api, [2]string{http.MethodPut, "/api/v1/gateway/config"})
 	handler := api.managementSecurityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -176,6 +192,32 @@ func TestManagementRBACLegacyConfigurationKeepsAdminFallback(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected legacy role-less configuration to retain admin access, got %d", rec.Code)
+	}
+}
+
+func TestBuildManagementPolicyRegistry(t *testing.T) {
+	router := mux.NewRouter()
+	v1 := router.PathPrefix("/api/v1").Subrouter()
+	v1.HandleFunc("/gateway/status", func(http.ResponseWriter, *http.Request) {}).Methods(http.MethodGet)
+	v1.HandleFunc("/gateway/config", func(http.ResponseWriter, *http.Request) {}).Methods(http.MethodPut)
+	v1.HandleFunc("/routes/{id}", func(http.ResponseWriter, *http.Request) {}).Methods(http.MethodGet)
+
+	policies := buildManagementPolicyRegistry(router)
+	tests := []struct {
+		key  string
+		want string
+	}{
+		{managementPolicyKey(http.MethodGet, "/api/v1/gateway/status"), managementRoleViewer},
+		{managementPolicyKey(http.MethodPut, "/api/v1/gateway/config"), managementRoleAdmin},
+		{managementPolicyKey(http.MethodGet, "/api/v1/routes/{id}"), managementRoleViewer},
+	}
+	for _, test := range tests {
+		if got := policies[test.key]; got != test.want {
+			t.Errorf("%s: expected %q, got %q", test.key, test.want, got)
+		}
+	}
+	if _, ok := policies[managementPolicyKey(http.MethodDelete, "/api/v1/gateway/status")]; ok {
+		t.Fatal("unregistered method must not receive a policy")
 	}
 }
 
