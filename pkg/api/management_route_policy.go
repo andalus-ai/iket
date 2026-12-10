@@ -22,7 +22,7 @@ var managementEndpointPermissions = map[string]string{
 	"GET /api/v1/gateway/extensions/{name}": "gateway.read",
 	"GET /api/v1/gateway/config": "gateway.config.read",
 	"PUT /api/v1/gateway/config": "gateway.config.write",
-	"GET /api/v1/gateway/config/self-test": "gateway.read",
+	"GET /api/v1/gateway/config/self-test": "gateway.config.read",
 	"POST /api/v1/gateway/reload": "gateway.operate",
 	"GET /api/v1/gateway/metrics": "gateway.read",
 	"GET /api/v1/gateway/telemetry/requests": "gateway.read",
