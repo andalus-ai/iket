@@ -234,10 +234,11 @@ func (p *OPAPlugin) Execute(ctx *engine.ExecutionContext) error {
 		cacheKey := p.getCacheKey(input)
 		if cached, ok := p.cache.Load(cacheKey); ok {
 			cachedDecision := cached.(*CachedDecision)
-			if time.Now().Before(cachedDecision.ExpiresAt) {
-				p.recordDecision(ctx, cachedDecision.Decision, 0)
+			if time.Now().Before(cachedDecision.ExpiresAt) && cachedDecision.Decision != nil {
+				p.recordDecision(ctx, *cachedDecision.Decision, 0)
 				return p.handleDecision(ctx, cachedDecision.Decision)
 			}
+			// Expired or malformed cache entries must not be dereferenced.
 			p.cache.Delete(cacheKey)
 		}
 	}
@@ -261,7 +262,14 @@ func (p *OPAPlugin) Execute(ctx *engine.ExecutionContext) error {
 		})
 	}
 
-	p.recordDecision(ctx, decision, time.Since(evaluationStarted))
+	if decision == nil {
+		ctx.RecordTelemetryEvent(telemetry.Event{
+			Kind: telemetry.KindPolicy, Outcome: "error",
+			Reason: "empty_decision", Duration: time.Since(evaluationStarted),
+		})
+		return fmt.Errorf("policy evaluation returned an empty decision")
+	}
+	p.recordDecision(ctx, *decision, time.Since(evaluationStarted))
 	p.logger.Debug("OPA policy evaluated",
 		logging.String("request_id", ctx.RequestID),
 		logging.Bool("allow", decision.Allow),
