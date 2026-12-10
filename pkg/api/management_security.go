@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bhangun/iket/pkg/config"
+	"github.com/gorilla/mux"
 	"go.uber.org/zap"
 )
 
@@ -55,6 +56,33 @@ func hasConfiguredBasicAuthUser(users map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// managementPolicyKey identifies a concrete registered management endpoint.
+func managementPolicyKey(method, pathTemplate string) string {
+	return method + " " + pathTemplate
+}
+
+// buildManagementPolicyRegistry derives an immutable policy entry for every
+// registered v1 management route. Routes that cannot be classified are kept
+// with an empty policy and are denied by the middleware.
+func buildManagementPolicyRegistry(router *mux.Router) map[string]string {
+	policies := make(map[string]string)
+	_ = router.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+		pathTemplate, err := route.GetPathTemplate()
+		if err != nil || !strings.HasPrefix(pathTemplate, "/api/v1/") {
+			return nil
+		}
+		methods, err := route.GetMethods()
+		if err != nil {
+			return nil
+		}
+		for _, method := range methods {
+			policies[managementPolicyKey(method, pathTemplate)] = managementRequiredRole(method, pathTemplate)
+		}
+		return nil
+	})
+	return policies
 }
 
 // managementRequiredRole returns the minimum role for a management request.
@@ -140,7 +168,23 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			return
 		}
 
-		requiredRole := managementRequiredRole(r.Method, r.URL.Path)
+		route := mux.CurrentRoute(r)
+		if route == nil {
+			http.Error(w, "management route is not registered", http.StatusForbidden)
+			return
+		}
+		pathTemplate, err := route.GetPathTemplate()
+		if err != nil {
+			http.Error(w, "management route policy is unavailable", http.StatusForbidden)
+			return
+		}
+		api.mu.RLock()
+		requiredRole, policyRegistered := api.managementPolicies[managementPolicyKey(r.Method, pathTemplate)]
+		api.mu.RUnlock()
+		if !policyRegistered || requiredRole == "" {
+			http.Error(w, "management route is not authorized", http.StatusForbidden)
+			return
+		}
 		role, roleAssigned := security.BasicAuthRoles[username]
 		if len(security.BasicAuthRoles) == 0 {
 			// Backward compatibility: installations that have not enabled
