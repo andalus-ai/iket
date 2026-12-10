@@ -168,17 +168,16 @@ func AggregatePolicies(events []Event, since time.Time) PolicySummary {
 	return result
 }
 
-
 // RequestSummary describes request events retained by the bounded recorder.
 // Counts and latency statistics cover only the retained events in the selected
 // time window; they are not durable or lifetime request totals.
 type RequestSummary struct {
-	Since          time.Time           `json:"since,omitempty"`
-	Total          uint64              `json:"total"`
-	Outcomes       []CountByDimension  `json:"outcomes"`
-	StatusCodes    []CountByDimension  `json:"status_codes"`
-	AverageLatency time.Duration       `json:"average_latency,omitempty"`
-	MaxLatency     time.Duration       `json:"max_latency,omitempty"`
+	Since          time.Time          `json:"since,omitempty"`
+	Total          uint64             `json:"total"`
+	Outcomes       []CountByDimension `json:"outcomes"`
+	StatusCodes    []CountByDimension `json:"status_codes"`
+	AverageLatency time.Duration      `json:"average_latency,omitempty"`
+	MaxLatency     time.Duration      `json:"max_latency,omitempty"`
 }
 
 // AggregateRequests summarizes retained request events. Status codes are
@@ -186,8 +185,8 @@ type RequestSummary struct {
 // dimension shape as outcomes.
 func AggregateRequests(events []Event, since time.Time) RequestSummary {
 	result := RequestSummary{
-		Since: since.UTC(),
-		Outcomes: []CountByDimension{},
+		Since:       since.UTC(),
+		Outcomes:    []CountByDimension{},
 		StatusCodes: []CountByDimension{},
 	}
 	outcomes := make(map[string]uint64)
