@@ -17,6 +17,18 @@ func TestGatewayTelemetryHandlersReturnEmptyRetainedSummaries(t *testing.T) {
 		decode func([]byte) error
 	}{
 		{
+			name: "requests",
+			handler: api.getGatewayRequestTelemetry,
+			decode: func(body []byte) error {
+				var got telemetry.RequestSummary
+				if err := json.Unmarshal(body, &got); err != nil { return err }
+				if got.Total != 0 || got.Outcomes == nil || got.StatusCodes == nil {
+					t.Fatalf("unexpected empty request summary: %+v", got)
+				}
+				return nil
+			},
+		},
+		{
 			name: "rate limits",
 			handler: api.getGatewayRateLimitTelemetry,
 			decode: func(body []byte) error {
@@ -54,7 +66,7 @@ func TestGatewayTelemetryHandlersReturnEmptyRetainedSummaries(t *testing.T) {
 
 func TestGatewayTelemetryHandlersValidateSince(t *testing.T) {
 	api := &ManagementAPI{}
-	handlers := []http.HandlerFunc{api.getGatewayRateLimitTelemetry, api.getGatewayPolicyTelemetry}
+	handlers := []http.HandlerFunc{api.getGatewayRequestTelemetry, api.getGatewayRateLimitTelemetry, api.getGatewayPolicyTelemetry}
 	for _, handler := range handlers {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/?since=not-a-time", nil)
