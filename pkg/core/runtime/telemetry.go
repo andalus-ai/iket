@@ -22,7 +22,6 @@ func (g *Gateway) PolicyTelemetry(since time.Time) telemetry.PolicySummary {
 	return telemetry.AggregatePolicies(snapshot.Events, since)
 }
 
-
 // RequestTelemetry returns a deterministic summary of retained request events.
 // The summary is bounded by recorder history and is not a durable lifetime view.
 func (g *Gateway) RequestTelemetry(since time.Time) telemetry.RequestSummary {
