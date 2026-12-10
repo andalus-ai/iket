@@ -17,6 +17,9 @@ type ManagementAPI struct {
 	logger   *logging.Logger
 	registry *plugin.Registry
 	security *config.SecurityConfig
+	// managementPolicies is the immutable method + route-template authorization
+	// registry populated by RegisterRoutes before the server starts.
+	managementPolicies map[string]string
 	mu       sync.RWMutex
 
 	upgrader websocket.Upgrader
