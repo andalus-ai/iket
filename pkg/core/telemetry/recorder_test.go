@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -77,6 +78,41 @@ func TestRecorderNormalizesEventAndCopiesSnapshot(t *testing.T) {
 	again := recorder.Snapshot(time.Time{})
 	if again.ByKind[KindRequest] != 1 || again.Events[0].Service != "svc" {
 		t.Fatal("snapshot mutation leaked into recorder")
+	}
+}
+
+func TestRecorderNormalizesTrafficDimensions(t *testing.T) {
+	recorder := NewRecorder(2)
+	event := Event{
+		Kind:        KindRateLimit,
+		Service:     " payments ",
+		Route:       "/v1/payments",
+		LimitType:   " concurrency_queue_full ",
+		KeyType:     " client ",
+		BucketID:    " hashed-bucket-id ",
+		BucketClass: " premium ",
+		QueueWait:   -time.Second,
+		Reason:      " over-limit\n",
+	}
+	if err := recorder.Record(event); err != nil {
+		t.Fatal(err)
+	}
+
+	got := recorder.Snapshot(time.Time{}).Events[0]
+	if got.Service != "payments" || got.LimitType != "concurrency_queue_full" ||
+		got.KeyType != "client" || got.BucketID != "hashed-bucket-id" ||
+		got.BucketClass != "premium" || got.QueueWait != 0 || got.Reason != "over-limit" {
+		t.Fatalf("traffic dimensions were not normalized: %+v", got)
+	}
+}
+
+func TestNormalizeDimensionBoundsUnicodeAndRemovesControls(t *testing.T) {
+	got := normalizeDimension(strings.Repeat("界", 140) + "\n")
+	if len([]rune(got)) != 128 {
+		t.Fatalf("expected 128 runes, got %d", len([]rune(got)))
+	}
+	if strings.ContainsAny(got, "\r\n\t") {
+		t.Fatalf("control characters were retained: %q", got)
 	}
 }
 
