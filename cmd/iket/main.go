@@ -502,6 +502,9 @@ func main() {
 	managementAPI := api.NewManagementAPI(gw, logger, plugin.DefaultRegistry)
 	managementAPI.SetSecurityConfig(cfg.Security)
 	managementAPI.RegisterRoutes(gw.GetRouter())
+	if err := api.ValidateManagementRoutePolicies(gw.GetRouter()); err != nil {
+		logger.Fatal("Management API route permissions are invalid", logging.Error(err))
+	}
 	if err := gw.RegisterProxyFallbackRoute(); err != nil {
 		logger.Fatal("Failed to register proxy fallback route", logging.Error(err))
 	}
