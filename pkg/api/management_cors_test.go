@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gorilla/mux"
+
 	"github.com/bhangun/iket/pkg/config"
 )
 
@@ -109,4 +111,38 @@ func TestEnrollmentCORSAllowsOnlyPost(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, corsPreflight("https://enroll.example.com", http.MethodGet, "Content-Type"))
 	if rec.Code != http.StatusMethodNotAllowed { t.Fatalf("expected enrollment GET preflight to fail, got %d", rec.Code) }
+}
+
+func TestManagementCORSPreflightRunsThroughRegisteredRouter(t *testing.T) {
+	api := &ManagementAPI{}
+	api.SetSecurityConfig(config.SecurityConfig{
+		ManagementCORS: &config.CORSConfig{AllowedOrigins: []string{"https://console.example.com"}},
+	})
+	router := mux.NewRouter()
+	api.RegisterRoutes(router)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, corsPreflight("https://console.example.com", http.MethodGet, "Authorization"))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected registered-router preflight to return 204, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEnrollmentCORSPreflightRunsThroughRegisteredRouter(t *testing.T) {
+	api := &ManagementAPI{}
+	api.SetSecurityConfig(config.SecurityConfig{
+		EnrollmentCORS: &config.CORSConfig{AllowedOrigins: []string{"https://enroll.example.com"}},
+	})
+	router := mux.NewRouter()
+	api.RegisterEnrollmentRoutes(router)
+
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/enroll", nil)
+	req.Header.Set("Origin", "https://enroll.example.com")
+	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	req.Header.Set("Access-Control-Request-Headers", "Content-Type")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected enrollment preflight to return 204, got %d: %s", rec.Code, rec.Body.String())
+	}
 }
