@@ -198,7 +198,7 @@ func (api *ManagementAPI) managementSecurityMiddleware(next http.Handler) http.H
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if !managementPermissionAllows(managementRoleViewer, requiredRole) && api.logger != nil {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && api.logger != nil {
 			api.logger.Info("Management mutation authorized",
 				zap.String("username", username),
 				zap.String("role", role),
