@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -164,5 +165,76 @@ func AggregatePolicies(events []Event, since time.Time) PolicySummary {
 		}
 		return result.Routes[i].Count > result.Routes[j].Count
 	})
+	return result
+}
+
+
+// RequestSummary describes request events retained by the bounded recorder.
+// Counts and latency statistics cover only the retained events in the selected
+// time window; they are not durable or lifetime request totals.
+type RequestSummary struct {
+	Since          time.Time           `json:"since,omitempty"`
+	Total          uint64              `json:"total"`
+	Outcomes       []CountByDimension  `json:"outcomes"`
+	StatusCodes    []CountByDimension  `json:"status_codes"`
+	AverageLatency time.Duration       `json:"average_latency,omitempty"`
+	MaxLatency     time.Duration       `json:"max_latency,omitempty"`
+}
+
+// AggregateRequests summarizes retained request events. Status codes are
+// represented as decimal strings so the response uses the same deterministic
+// dimension shape as outcomes.
+func AggregateRequests(events []Event, since time.Time) RequestSummary {
+	result := RequestSummary{
+		Since: since.UTC(),
+		Outcomes: []CountByDimension{},
+		StatusCodes: []CountByDimension{},
+	}
+	outcomes := make(map[string]uint64)
+	statuses := make(map[string]uint64)
+	var durationTotal time.Duration
+	var durationSamples uint64
+	for _, event := range events {
+		if event.Kind != KindRequest || (!since.IsZero() && event.At.Before(since)) {
+			continue
+		}
+		result.Total++
+		outcome := event.Outcome
+		if outcome == "" {
+			outcome = "unknown"
+		}
+		outcomes[outcome]++
+		if event.StatusCode > 0 {
+			statuses[strconv.Itoa(event.StatusCode)]++
+		}
+		if event.Duration > 0 {
+			durationTotal += event.Duration
+			durationSamples++
+			if event.Duration > result.MaxLatency {
+				result.MaxLatency = event.Duration
+			}
+		}
+	}
+	for value, count := range outcomes {
+		result.Outcomes = append(result.Outcomes, CountByDimension{Value: value, Count: count})
+	}
+	for value, count := range statuses {
+		result.StatusCodes = append(result.StatusCodes, CountByDimension{Value: value, Count: count})
+	}
+	sort.Slice(result.Outcomes, func(i, j int) bool {
+		if result.Outcomes[i].Count == result.Outcomes[j].Count {
+			return result.Outcomes[i].Value < result.Outcomes[j].Value
+		}
+		return result.Outcomes[i].Count > result.Outcomes[j].Count
+	})
+	sort.Slice(result.StatusCodes, func(i, j int) bool {
+		if result.StatusCodes[i].Count == result.StatusCodes[j].Count {
+			return result.StatusCodes[i].Value < result.StatusCodes[j].Value
+		}
+		return result.StatusCodes[i].Count > result.StatusCodes[j].Count
+	})
+	if durationSamples > 0 {
+		result.AverageLatency = durationTotal / time.Duration(durationSamples)
+	}
 	return result
 }
