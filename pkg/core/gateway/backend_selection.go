@@ -15,13 +15,19 @@ func (g *Gateway) selectRouteBackend(route config.RouterConfig, bucketKey string
 		return config.Backend{}, strings.TrimSpace(route.ServiceHost)
 	}
 	now := time.Now().UTC()
-	for _, index := range g.preferredBackendIndexes(route, bucketKey) {
+	for position, index := range g.preferredBackendIndexes(route, bucketKey) {
 		backend := route.Backends[index]
 		destination := g.backendDestination(route, backend)
 		if g.reserveBackend(route, backend, destination, now) {
+			outcome, reason := "selected", "preferred_candidate"
+			if position > 0 {
+				reason = "fallback_candidate"
+			}
+			g.recordBackendObservation(route, outcome, reason, 0, 0)
 			return backend, destination
 		}
 	}
+	g.recordBackendObservation(route, "unavailable", "no_healthy_backend", 0, 0)
 	return config.Backend{}, ""
 }
 
