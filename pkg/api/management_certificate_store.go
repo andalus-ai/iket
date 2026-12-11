@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	coreerrors "github.com/bhangun/iket/pkg/core/errors"
@@ -98,20 +99,34 @@ func deleteManagedCertificate(id string) error {
 	return os.Remove(path)
 }
 
+func enrollmentTokenRecordPath(dir string, record enrollmentTokenRecord) string {
+	suffix := ".json"
+	if !record.UsedAt.IsZero() {
+		suffix = ".used.json"
+	}
+	return filepath.Join(dir, record.ID+suffix)
+}
+
 func saveEnrollmentTokenRecord(record enrollmentTokenRecord) error {
-	if err := os.MkdirAll(enrollmentTokensDir(), 0700); err != nil {
+	dir := enrollmentTokensDir()
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(enrollmentTokensDir(), record.ID+".json"), data, 0600)
+	return os.WriteFile(enrollmentTokenRecordPath(dir, record), data, 0600)
 }
 
 func loadEnrollmentTokenRecord(id string) (*enrollmentTokenRecord, error) {
 	dir := enrollmentTokensDir()
-	data, err := os.ReadFile(filepath.Join(dir, id+".json"))
+	path := filepath.Join(dir, id+".json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		path = filepath.Join(dir, id+".used.json")
+		data, err = os.ReadFile(path)
+	}
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, coreerrors.New(coreerrors.CodeEnrollmentTokenNotFound, "Enrollment token not found")
@@ -122,12 +137,10 @@ func loadEnrollmentTokenRecord(id string) (*enrollmentTokenRecord, error) {
 	if err := json.Unmarshal(data, &record); err != nil {
 		return nil, err
 	}
-	usedAt, err := enrollmentTokenUsedAt(dir, id)
-	if err != nil {
-		return nil, err
-	}
-	if usedAt.After(record.UsedAt) {
-		record.UsedAt = usedAt
+	if strings.HasSuffix(path, ".used.json") && record.UsedAt.IsZero() {
+		if info, statErr := os.Stat(path); statErr == nil {
+			record.UsedAt = info.ModTime().UTC()
+		}
 	}
 	return &record, nil
 }
@@ -154,12 +167,10 @@ func listEnrollmentTokenRecords() ([]enrollmentTokenRecord, error) {
 		if err := json.Unmarshal(data, &record); err != nil {
 			continue
 		}
-		usedAt, err := enrollmentTokenUsedAt(dir, record.ID)
-		if err != nil {
-			return nil, err
-		}
-		if usedAt.After(record.UsedAt) {
-			record.UsedAt = usedAt
+		if strings.HasSuffix(entry.Name(), ".used.json") && record.UsedAt.IsZero() {
+			if info, statErr := entry.Info(); statErr == nil {
+				record.UsedAt = info.ModTime().UTC()
+			}
 		}
 		out = append(out, record)
 	}
@@ -168,18 +179,18 @@ func listEnrollmentTokenRecords() ([]enrollmentTokenRecord, error) {
 
 func deleteEnrollmentTokenRecord(id string) error {
 	dir := enrollmentTokensDir()
-	path := filepath.Join(dir, id+".json")
-	if _, err := os.Stat(path); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return coreerrors.New(coreerrors.CodeEnrollmentTokenNotFound, "Enrollment token not found")
+	activePath := filepath.Join(dir, id+".json")
+	usedPath := filepath.Join(dir, id+".used.json")
+	removed := false
+	for _, path := range []string{activePath, usedPath} {
+		if err := os.Remove(path); err == nil {
+			removed = true
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
-		return err
 	}
-	if err := os.Remove(path); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(dir, id+".used")); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if !removed {
+		return coreerrors.New(coreerrors.CodeEnrollmentTokenNotFound, "Enrollment token not found")
 	}
 	return nil
 }
