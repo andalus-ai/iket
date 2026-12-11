@@ -18,7 +18,7 @@ func TestAggregateBackendsGroupsAndSortsRetainedEvents(t *testing.T) {
 	if summary.Total != 3 {
 		t.Fatalf("expected three retained backend events, got %d", summary.Total)
 	}
-	if len(summary.Outcomes) != 3 || summary.Outcomes[0].Value != "failure" || summary.Outcomes[1].Value != "failover" {
+	if len(summary.Outcomes) != 3 || summary.Outcomes[0].Value != "failover" || summary.Outcomes[1].Value != "failure" || summary.Outcomes[2].Value != "success" {
 		t.Fatalf("unexpected outcome dimensions: %+v", summary.Outcomes)
 	}
 	if len(summary.Reasons) != 2 || summary.Reasons[0].Value != "connect_error" {

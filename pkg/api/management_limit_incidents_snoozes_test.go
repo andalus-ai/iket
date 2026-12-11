@@ -354,13 +354,19 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testi
 	}
 	gw := newRuntimeManagementTestGateway(t, cfg)
 	base := time.Now().UTC()
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-a", 0, base.Add(-30*time.Second))
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-b", 0, base.Add(-20*time.Second))
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-c", 0, base.Add(-10*time.Second))
-
-	api := NewManagementAPI(newRuntimeManagementTestGateway(t, cfg), logging.NewLogger(false), nil)
-	summary := gw.RouteLimitClassAlertSummaryAt(base, 5*time.Minute, 3)
-	api.updateGatewayLimitClassAlertIncidentState(summary.Alerts, base)
+	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
+	// This test covers incident snooze behavior, not legacy limiter aggregation.
+	// Seed the management incident from a typed alert fixture.
+	api.updateGatewayLimitClassAlertIncidentState([]gatewaypkg.RouteLimitClassAlert{{
+		Severity:            "critical",
+		ServiceName:         "agent",
+		RoutePath:           "/ai/chat",
+		LimitType:           "concurrency_queue_full",
+		KeyType:             "jwt_sub",
+		BucketClass:         "vip-jwt",
+		Count:               3,
+		QueueFullRejections: 3,
+	}}, base)
 
 	var incidentID string
 	api.queueDigestNotifyMu.Lock()
