@@ -18,6 +18,7 @@ import (
 	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/authcontext"
 	"github.com/bhangun/iket/pkg/core/credentials"
+	"github.com/bhangun/iket/pkg/core/engine"
 	coreerrors "github.com/bhangun/iket/pkg/core/errors"
 	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
 	gatewayruntime "github.com/bhangun/iket/pkg/core/runtime"
@@ -838,11 +839,6 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 	}
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
 
-	route := baseCfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(route.ServiceHost)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 140*time.Millisecond, nil)
 
 	sourceID, err := saveConfigProposal("services_replace", "replace", "deploy-bot", "staging", "", "", nil, nil, nil, 0, nil, 0, 0, "", false, "", "", "rollout", "stage approved", "CHG-1", time.Time{}, 1, map[string]interface{}{"action": "replace"}, baseCfg)
 	if err != nil {
@@ -867,7 +863,7 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 	}
 }
 
-func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
+func TestPromotedProposalCannotAdvanceShadowVerificationWithoutRuntimeTelemetry(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get working directory: %v", err)
@@ -914,11 +910,6 @@ func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
 	}
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
 
-	route := baseCfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(route.ServiceHost)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 120*time.Millisecond, nil)
 
 	sourceID, err := saveConfigProposal("services_replace", "replace", "deploy-bot", "staging", "", "", nil, nil, nil, 0, nil, 0, 0, "", false, "", "", "rollout", "stage approved", "CHG-2", time.Time{}, 1, map[string]interface{}{"action": "replace"}, baseCfg)
 	if err != nil {
@@ -937,31 +928,31 @@ func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
 		t.Fatalf("failed to load promoted proposal: %v", err)
 	}
 
-	if err := api.enforceProposalVerification(record); err == nil || !strings.Contains(err.Error(), "current streak: 1") {
-		t.Fatalf("expected first healthy shadow verification to be insufficient, got %v", err)
+	if err := api.enforceProposalVerification(record); err == nil || !strings.Contains(err.Error(), "shadow evaluation") {
+		t.Fatalf("expected unavailable shadow telemetry to fail closed, got %v", err)
 	}
 
 	record, err = loadConfigProposal(promotedID)
 	if err != nil {
 		t.Fatalf("failed to reload proposal after first verification: %v", err)
 	}
-	if record.ShadowVerificationPasses != 1 {
-		t.Fatalf("expected first healthy shadow verification streak to be 1, got %d", record.ShadowVerificationPasses)
+	if record.ShadowVerificationPasses != 0 || record.ShadowLastHealthy {
+		t.Fatalf("unavailable shadow telemetry must not count as a healthy verification: %+v", record)
 	}
 
-	if err := api.enforceProposalVerification(record); err != nil {
-		t.Fatalf("expected verification to pass after second consecutive healthy check, got %v", err)
+	if err := api.enforceProposalVerification(record); err == nil || !strings.Contains(err.Error(), "shadow evaluation") {
+		t.Fatalf("expected subsequent verification to remain blocked without telemetry, got %v", err)
 	}
 
 	record, err = loadConfigProposal(promotedID)
 	if err != nil {
 		t.Fatalf("failed to reload proposal after second verification: %v", err)
 	}
-	if record.ShadowVerificationPasses != 2 {
-		t.Fatalf("expected second healthy shadow verification streak to be 2, got %d", record.ShadowVerificationPasses)
+	if record.ShadowVerificationPasses != 0 {
+		t.Fatalf("expected unavailable telemetry to keep healthy verification streak at zero, got %d", record.ShadowVerificationPasses)
 	}
-	if !record.ShadowReady || record.ShadowReadyAt.IsZero() {
-		t.Fatalf("expected proposal to become shadow-ready after required streak, got ready=%v at=%v", record.ShadowReady, record.ShadowReadyAt)
+	if record.ShadowReady || !record.ShadowReadyAt.IsZero() {
+		t.Fatalf("proposal must not become shadow-ready without runtime telemetry, got ready=%v at=%v", record.ShadowReady, record.ShadowReadyAt)
 	}
 }
 
@@ -4795,7 +4786,7 @@ func TestResolveLimitClassDigestExplainBundleDiffInputsMergesAssertionPresets(t 
 
 func TestUpdateGatewayConfigReturnsManagedErrorWhenConfigUnavailable(t *testing.T) {
 	api := &ManagementAPI{
-		gateway: &gatewaypkg.Gateway{},
+		gateway: &gatewayruntime.Gateway{},
 		logger:  logging.NewLogger(false),
 	}
 
@@ -4829,7 +4820,7 @@ func TestEnrollmentEndpointsReturnManagedErrorWhenConfigUnavailable(t *testing.T
 	}()
 
 	api := &ManagementAPI{
-		gateway: &gatewaypkg.Gateway{},
+		gateway: &gatewayruntime.Gateway{},
 		logger:  logging.NewLogger(false),
 	}
 	tokenRecord := enrollmentTokenRecord{
@@ -5047,7 +5038,7 @@ func TestListClientsRedactsAPIKeys(t *testing.T) {
 
 func TestListClientsRequiresInventoryCapability(t *testing.T) {
 	cfg := clientMutationPolicyTestConfig()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	if err := registry.Register(&failingAPIKeyPlugin{}); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
@@ -5719,7 +5710,7 @@ func TestGetPluginStatusSupportsDiagnosticsOnlyPlugins(t *testing.T) {
 			},
 		},
 	}
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	if err := registry.Register(&managementDiagnosticsOnlyPlugin{
 		name: "diagnostics-only",
 		diagnostics: map[string]interface{}{
@@ -5858,6 +5849,12 @@ type managementStatefulPlugin struct {
 	initializeCalls int
 }
 
+func (p *managementStatefulPlugin) Phase() engine.Phase { return engine.PhaseAuth }
+func (p *managementStatefulPlugin) Priority() int { return 0 }
+func (p *managementStatefulPlugin) Execute(*engine.ExecutionContext) error { return nil }
+func (p *managementStatefulPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
+func (p *managementStatefulPlugin) Timeout() time.Duration { return time.Second }
+
 func (p *managementStatefulPlugin) Name() string {
 	return p.name
 }
@@ -5877,6 +5874,12 @@ type managementDiagnosticsOnlyPlugin struct {
 	diagnostics map[string]interface{}
 }
 
+func (p *managementDiagnosticsOnlyPlugin) Phase() engine.Phase { return engine.PhaseAuth }
+func (p *managementDiagnosticsOnlyPlugin) Priority() int { return 0 }
+func (p *managementDiagnosticsOnlyPlugin) Execute(*engine.ExecutionContext) error { return nil }
+func (p *managementDiagnosticsOnlyPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
+func (p *managementDiagnosticsOnlyPlugin) Timeout() time.Duration { return time.Second }
+
 func (p *managementDiagnosticsOnlyPlugin) Name() string {
 	return p.name
 }
@@ -5891,7 +5894,7 @@ func (p *managementDiagnosticsOnlyPlugin) Diagnostics() map[string]interface{} {
 
 func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &apikeyplugin.APIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
@@ -5914,7 +5917,7 @@ func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementA
 
 func newStatefulPluginManagementAPI(t *testing.T, cfg *config.Config) (*ManagementAPI, *managementStatefulPlugin) {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	statefulPlugin := &managementStatefulPlugin{name: "stateful"}
 	pluginCfg, _ := cfg.GetPluginConfig("stateful")
 	if err := statefulPlugin.Initialize(pluginCfg); err != nil {
@@ -5946,7 +5949,7 @@ func pluginMutationPolicyTestConfig() *config.Config {
 
 func newAPIKeyManagementAPI(t *testing.T, cfg *config.Config, options ...ManagementAPIOption) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &apikeyplugin.APIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
@@ -6046,6 +6049,12 @@ type failingAPIKeyPlugin struct {
 	initializeCalls int
 }
 
+func (p *failingAPIKeyPlugin) Phase() engine.Phase { return engine.PhaseAuth }
+func (p *failingAPIKeyPlugin) Priority() int { return 0 }
+func (p *failingAPIKeyPlugin) Execute(*engine.ExecutionContext) error { return nil }
+func (p *failingAPIKeyPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
+func (p *failingAPIKeyPlugin) Timeout() time.Duration { return time.Second }
+
 func (p *failingAPIKeyPlugin) Name() string {
 	return "apikey"
 }
@@ -6060,7 +6069,7 @@ func (p *failingAPIKeyPlugin) Initialize(map[string]interface{}) error {
 
 func newFailingAPIKeyManagementAPI(t *testing.T, cfg *config.Config) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &failingAPIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
