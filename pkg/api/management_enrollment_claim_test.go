@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,17 @@ import (
 	"time"
 )
 
+func writeEnrollmentClaimFixture(t *testing.T, dir string, record enrollmentTokenRecord) {
+	t.Helper()
+	data, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, record.ID+".json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestClaimEnrollmentTokenIsSingleUseAcrossConcurrentCallers(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
@@ -18,6 +30,7 @@ func TestClaimEnrollmentTokenIsSingleUseAcrossConcurrentCallers(t *testing.T) {
 		TokenHash: hashEnrollmentSecret("one-time-secret"),
 		ExpiresAt: now.Add(time.Minute),
 	}
+	writeEnrollmentClaimFixture(t, dir, record)
 
 	var succeeded atomic.Int32
 	var alreadyUsed atomic.Int32
@@ -49,8 +62,11 @@ func TestClaimEnrollmentTokenIsSingleUseAcrossConcurrentCallers(t *testing.T) {
 	if unexpected.Load() != 0 {
 		t.Fatalf("unexpected claim failures: %d", unexpected.Load())
 	}
-	if _, err := os.Stat(filepath.Join(dir, record.ID+".used")); err != nil {
-		t.Fatalf("expected durable redemption marker: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, record.ID+".used.json")); err != nil {
+		t.Fatalf("expected consumed record after atomic rename: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, record.ID+".json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("active token record must no longer exist, stat error: %v", err)
 	}
 }
 
@@ -62,6 +78,7 @@ func TestClaimEnrollmentTokenRejectsInvalidAndExpiredSecrets(t *testing.T) {
 		ExpiresAt: now.Add(time.Minute),
 	}
 	dir := t.TempDir()
+	writeEnrollmentClaimFixture(t, dir, record)
 
 	if err := claimEnrollmentTokenAt(dir, record, "wrong-secret", now); !errors.Is(err, errEnrollmentTokenSecretInvalid) {
 		t.Fatalf("expected invalid-secret error, got %v", err)
@@ -69,24 +86,28 @@ func TestClaimEnrollmentTokenRejectsInvalidAndExpiredSecrets(t *testing.T) {
 	if err := claimEnrollmentTokenAt(dir, record, "expected-secret", now.Add(2*time.Minute)); !errors.Is(err, errEnrollmentTokenExpired) {
 		t.Fatalf("expected expired-token error, got %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, record.ID+".used")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("invalid attempts must not create a claim marker, stat error: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, record.ID+".used.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid attempts must not consume the token, stat error: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, record.ID+".json")); err != nil {
+		t.Fatalf("invalid attempts must preserve active token record: %v", err)
 	}
 }
 
-func TestEnrollmentTokenUsedAtReadsDurableMarker(t *testing.T) {
+func TestClaimEnrollmentTokenFailsClosedWhenTokenWasRevoked(t *testing.T) {
 	dir := t.TempDir()
-	usedAt := time.Date(2026, 12, 11, 1, 2, 3, 456000000, time.UTC)
-	path := filepath.Join(dir, "0123456789ab.used")
-	if err := os.WriteFile(path, []byte(usedAt.Format(time.RFC3339Nano)), 0600); err != nil {
+	now := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	record := enrollmentTokenRecord{
+		ID:        "0123456789ab",
+		TokenHash: hashEnrollmentSecret("one-time-secret"),
+		ExpiresAt: now.Add(time.Minute),
+	}
+	writeEnrollmentClaimFixture(t, dir, record)
+	if err := os.Remove(filepath.Join(dir, record.ID+".json")); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := enrollmentTokenUsedAt(dir, "0123456789ab")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.Equal(usedAt) {
-		t.Fatalf("expected used_at %s, got %s", usedAt, got)
+	if err := claimEnrollmentTokenAt(dir, record, "one-time-secret", now); !errors.Is(err, errEnrollmentTokenAlreadyUsed) {
+		t.Fatalf("expected revoked/missing token to fail closed, got %v", err)
 	}
 }
