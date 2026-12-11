@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,6 +13,8 @@ import (
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/gorilla/mux"
 )
+
+const maxEnrollmentRequestBytes = 64 << 10
 
 func (api *ManagementAPI) listCertificates(w http.ResponseWriter, r *http.Request) {
 	certificates, err := loadManagedCertificates()
@@ -33,6 +36,7 @@ func (api *ManagementAPI) uploadCertificate(w http.ResponseWriter, r *http.Reque
 		CertPEM string `json:"cert_pem"`
 		KeyPEM  string `json:"key_pem"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxEnrollmentRequestBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		api.writeManagedError(w, managedError(coreerrors.CodeCertificateInvalidPayload, "Invalid certificate payload", err), http.StatusBadRequest)
 		return
@@ -61,6 +65,7 @@ func (api *ManagementAPI) createEnrollmentToken(w http.ResponseWriter, r *http.R
 		EnrollURL string `json:"enroll_url"`
 		ClientCN  string `json:"client_cn"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxEnrollmentRequestBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenInvalidPayload, "Invalid enrollment token payload", err), http.StatusBadRequest)
 		return
@@ -169,6 +174,7 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 		CSRPEM    string `json:"csr_pem"`
 		ServerURL string `json:"server_url"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxEnrollmentRequestBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentRequestInvalid, "Invalid enrollment request", err), http.StatusBadRequest)
 		return
@@ -184,15 +190,18 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 		api.writeManagedError(w, err, http.StatusNotFound)
 		return
 	}
-	if record.TokenHash != hashEnrollmentSecret(secret) {
+	if !verifyEnrollmentTokenSecret(*record, secret) {
+		api.logEnrollmentRedemptionRejected(record.ID, "invalid_secret", r)
 		api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenInvalid, "Invalid enrollment token", nil), http.StatusUnauthorized)
 		return
 	}
 	if !record.UsedAt.IsZero() {
+		api.logEnrollmentRedemptionRejected(record.ID, "already_used", r)
 		api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenAlreadyUsed, "Enrollment token has already been used", nil), http.StatusConflict)
 		return
 	}
-	if time.Now().UTC().After(record.ExpiresAt) {
+	if !time.Now().UTC().Before(record.ExpiresAt) {
+		api.logEnrollmentRedemptionRejected(record.ID, "expired", r)
 		api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenExpired, "Enrollment token has expired", nil), http.StatusUnauthorized)
 		return
 	}
@@ -218,18 +227,36 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 	}
 	certPEM, cert, err := signEnrollmentCSR([]byte(req.CSRPEM), commonName, caKey, caCert)
 	if err != nil {
+		api.logEnrollmentRedemptionRejected(record.ID, "invalid_csr", r)
 		api.writeManagedError(w, managedError(coreerrors.CodeCSRInvalid, "Failed to sign CSR", err), http.StatusBadRequest)
 		return
 	}
 
-	record.UsedAt = time.Now().UTC()
+	// Preserve the optional server URL override in the consumed record.
 	if strings.TrimSpace(req.ServerURL) != "" {
 		record.ServerURL = strings.TrimSpace(req.ServerURL)
 	}
-	if err := saveEnrollmentTokenRecord(*record); err != nil {
-		api.writeManagedError(w, managedConfigError("Failed to finalize enrollment token", err), http.StatusInternalServerError)
+	// The atomic rename is the one-time transition. The helper persists the
+	// consumed timestamp without recreating a record removed by revocation.
+	usedAt := time.Now().UTC()
+	if err := claimEnrollmentTokenAt(enrollmentTokensDir(), *record, secret, usedAt); err != nil {
+		switch {
+		case errors.Is(err, errEnrollmentTokenSecretInvalid):
+			api.logEnrollmentRedemptionRejected(record.ID, "invalid_secret", r)
+			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenInvalid, "Invalid enrollment token", nil), http.StatusUnauthorized)
+		case errors.Is(err, errEnrollmentTokenExpired):
+			api.logEnrollmentRedemptionRejected(record.ID, "expired", r)
+			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenExpired, "Enrollment token has expired", nil), http.StatusUnauthorized)
+		case errors.Is(err, errEnrollmentTokenAlreadyUsed):
+			api.logEnrollmentRedemptionRejected(record.ID, "already_used", r)
+			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenAlreadyUsed, "Enrollment token has already been used", nil), http.StatusConflict)
+		default:
+			api.writeManagedError(w, managedConfigError("Failed to claim enrollment token", err), http.StatusInternalServerError)
+		}
 		return
 	}
+
+	record.UsedAt = usedAt
 
 	api.logger.Info("Enrollment token redeemed",
 		logging.String("event", "enrollment_token_redeemed"),
@@ -249,6 +276,15 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 			"valid_until": cert.NotAfter,
 		},
 	})
+}
+
+func (api *ManagementAPI) logEnrollmentRedemptionRejected(tokenID, reason string, r *http.Request) {
+	api.logger.Info("Enrollment token redemption rejected",
+		logging.String("event", "enrollment_token_redemption_rejected"),
+		logging.String("token_id", tokenID),
+		logging.String("reason", reason),
+		logging.String("client_ip", gateway.GetClientIP(r)),
+	)
 }
 
 func (api *ManagementAPI) listEnrollmentTokens(w http.ResponseWriter, r *http.Request) {

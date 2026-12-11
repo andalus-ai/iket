@@ -13,6 +13,9 @@ import (
 type SecurityConfigRule struct{}
 
 func (r *SecurityConfigRule) Validate(cfg *Config) error {
+	if err := validateSecurityCORS(cfg.Security); err != nil {
+		return err
+	}
 	if cfg.Security.Jwt.Introspection.Enabled {
 		ic := cfg.Security.Jwt.Introspection
 		if !cfg.Security.Jwt.NumouAccessTokens {

@@ -26,11 +26,12 @@ attributes map.
 
 ## Integration status
 
-The phase-based `runtime.Gateway` now owns a recorder and exposes
+The phase-based `runtime.Gateway` owns a recorder and exposes
 `RecordTelemetryEvent` and `TelemetrySnapshot`. Its HTTP access-log middleware
-records request outcome, status code, and duration. It intentionally does not
-copy raw URL paths, query strings, client addresses, or request identifiers
-into telemetry events.
+records request outcome, status code, duration, and—when a compiled route
+matches—its stable service name and route ID. It intentionally does not copy
+raw URL paths, query strings, client addresses, or request identifiers into
+telemetry events.
 
 The HTTP middleware now injects the runtime-owned recorder into each engine
 execution context. The built-in rate-limit plugin records allowed/limited
@@ -42,16 +43,25 @@ identifiers, policy input, and policy-provided reason text are excluded.
 
 Recorder failures are best-effort and do not alter request execution.
 
+## Management summaries
+
+The management API exposes read-only request, rate-limit, and policy summaries.
+Request summaries include outcome and status-code counts, aggregate latency,
+and per-service/route counts with error and latency statistics. Requests that
+do not match a compiled service route remain included in global totals but are
+not assigned to a fabricated route bucket.
+
+All summaries are derived from bounded retained event history. A `since`
+filter narrows that retained history; it cannot recover overwritten events.
+These APIs are not durable or lifetime accounting systems.
+
 ## Remaining integration sequence
 
-1. Instrument shadow evaluation and backend selection/health paths.
-2. Have management API handlers query recorder snapshots and derive response
-   models without importing legacy gateway state.
+1. Instrument shadow evaluation and backend selection/health paths using
+   bounded, stable operational dimensions.
+2. Add management summaries for shadow and backend events once their producer
+   semantics are defined and tested.
 3. Move alert aggregation and notification lifecycle state to dedicated
    services consuming the same event contract.
 4. Retire legacy gateway telemetry only after equivalent runtime behavior and
    API compatibility tests are in place.
-
-The recorder and request-level runtime integration do not yet make the
-currently unavailable rate-limit, policy, shadow, or backend management
-endpoints available.
