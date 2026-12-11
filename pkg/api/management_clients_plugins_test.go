@@ -818,7 +818,7 @@ func TestGetPluginStatusSupportsDiagnosticsOnlyPlugins(t *testing.T) {
 			"status":        "degraded",
 			"warning_codes": []string{"export_backlog"},
 		},
-	})); err != nil {
+	}); err != nil {
 		t.Fatalf("failed to register diagnostics-only plugin: %v", err)
 	}
 	api := NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
