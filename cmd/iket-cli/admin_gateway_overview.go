@@ -9,7 +9,7 @@ import (
 )
 
 func registerGatewayOverviewCommands(gatewayCmd *cobra.Command) {
-	gatewayCmd.AddCommand(&cobra.Command{
+gatewayCmd.AddCommand(&cobra.Command{
 		Use:   "metrics",
 		Short: "Get gateway metrics snapshot",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -129,5 +129,4 @@ func registerGatewayOverviewCommands(gatewayCmd *cobra.Command) {
 	routePolicyDiffCmd.Flags().StringSliceVar(&gatewayRoutePolicyDiffToHeaders, "to-header", nil, "Optional second route-match header in Name:Value format; repeat as needed")
 	routePolicyDiffCmd.Flags().StringVar(&gatewayRoutePolicyDiffToBucketKey, "to-bucket-key", "inspect", "Optional second rollout bucket key for percent-gated routes")
 	gatewayCmd.AddCommand(routePolicyDiffCmd)
-
 }
