@@ -232,9 +232,12 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 		return
 	}
 
-	// The exclusive marker is the authoritative one-time transition. It is
-	// shared across processes using the same token directory, unlike a
-	// read-modify-write of the JSON record.
+	// Preserve the optional server URL override in the consumed record.
+	if strings.TrimSpace(req.ServerURL) != "" {
+		record.ServerURL = strings.TrimSpace(req.ServerURL)
+	}
+	// The atomic rename is the one-time transition. The helper persists the
+	// consumed timestamp without recreating a record removed by revocation.
 	usedAt := time.Now().UTC()
 	if err := claimEnrollmentTokenAt(enrollmentTokensDir(), *record, secret, usedAt); err != nil {
 		switch {
@@ -254,15 +257,6 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 	}
 
 	record.UsedAt = usedAt
-	if strings.TrimSpace(req.ServerURL) != "" {
-		record.ServerURL = strings.TrimSpace(req.ServerURL)
-	}
-	// If this metadata write fails, the durable .used marker still prevents
-	// token reuse. The operation fails closed and the token is not reissued.
-	if err := saveEnrollmentTokenRecord(*record); err != nil {
-		api.writeManagedError(w, managedConfigError("Failed to finalize enrollment token", err), http.StatusInternalServerError)
-		return
-	}
 
 	api.logger.Info("Enrollment token redeemed",
 		logging.String("event", "enrollment_token_redeemed"),
