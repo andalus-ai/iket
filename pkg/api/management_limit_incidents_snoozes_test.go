@@ -352,20 +352,16 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testi
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
-	route := cfg.Services[0].Services[0].Routes[0]
-	route.ServiceName = "agent"
+	gw := newRuntimeManagementTestGateway(t, cfg)
 	base := time.Now().UTC()
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-a", 0, base.Add(-30*time.Second))
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-b", 0, base.Add(-20*time.Second))
-	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-c", 0, base.Add(-10*time.Second))
-
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-	summary := gw.RouteLimitClassAlertSummaryAt(base, 5*time.Minute, 3)
-	api.updateGatewayLimitClassAlertIncidentState(summary.Alerts, base)
+	// Seed management incident state directly. The phase runtime does not yet
+	// expose the legacy limiter aggregation that used to create these alerts.
+	api.updateGatewayLimitClassAlertIncidentState([]gatewaypkg.RouteLimitClassAlert{{
+		Severity: "critical", ServiceName: "agent", RoutePath: "/ai/chat",
+		LimitType: "concurrency_queue_full", KeyType: "jwt_sub",
+		BucketClass: "vip-jwt", Count: 3, QueueFullRejections: 3,
+	}}, base)
 
 	var incidentID string
 	api.queueDigestNotifyMu.Lock()
