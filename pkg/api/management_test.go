@@ -113,7 +113,7 @@ func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementA
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
 		t.Fatalf("failed to initialize api key plugin: %v", err)
 	}
-	if err := registry.Register(apiKeyPlugin); err != nil {
+	if err := registry.Register(&managementAPIKeyPhasePlugin{APIKeyPlugin: apiKeyPlugin}); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
 	if err := registry.Register(asManagementTestPhasePlugin(&managementDiagnosticsOnlyPlugin{
@@ -168,10 +168,16 @@ func newAPIKeyManagementAPI(t *testing.T, cfg *config.Config, options ...Managem
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
 		t.Fatalf("failed to initialize api key plugin: %v", err)
 	}
-	if err := registry.Register(apiKeyPlugin); err != nil {
+	if err := registry.Register(&managementAPIKeyPhasePlugin{APIKeyPlugin: apiKeyPlugin}); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
-	return NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry, options...)
+	api := NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
+	for _, option := range options {
+		if option != nil {
+			option(api)
+		}
+	}
+	return api
 }
 
 type fixedAPIKeyGenerator struct {
@@ -370,9 +376,9 @@ func assertAPIKeyRuntimeStatus(t *testing.T, api *ManagementAPI, key string, exp
 	if err != nil {
 		t.Fatalf("failed to get api key plugin: %v", err)
 	}
-	apiKeyPlugin, ok := p.(*apikeyplugin.APIKeyPlugin)
+	apiKeyPlugin, ok := p.(plugin.MiddlewarePlugin)
 	if !ok {
-		t.Fatalf("expected api key plugin, got %T", p)
+		t.Fatalf("expected API-key middleware plugin, got %T", p)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("X-API-Key", key)
@@ -391,9 +397,9 @@ func assertAPIKeyRuntimeClient(t *testing.T, api *ManagementAPI, key, expectedGr
 	if err != nil {
 		t.Fatalf("failed to get api key plugin: %v", err)
 	}
-	apiKeyPlugin, ok := p.(*apikeyplugin.APIKeyPlugin)
+	apiKeyPlugin, ok := p.(plugin.MiddlewarePlugin)
 	if !ok {
-		t.Fatalf("expected api key plugin, got %T", p)
+		t.Fatalf("expected API-key middleware plugin, got %T", p)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("X-API-Key", key)

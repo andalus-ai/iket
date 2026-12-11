@@ -26,6 +26,21 @@ A diagnostics-only test double can additionally expose `Diagnostics()`.
 The test adapter forwards that optional capability while providing inert
 phase behavior, keeping test-only behavior out of production packages.
 
+The API-key plugin currently implements the legacy HTTP middleware contract
+(`plugin.MiddlewarePlugin`), while the runtime registry requires
+`engine.PhasePlugin`. Management tests that need both capabilities register a
+test-only phase adapter which embeds the real API-key plugin and delegates its
+`Middleware` method. Its phase execution method is intentionally inert in
+these tests; it must not be registered in the production proxy pipeline as a
+replacement for a real phase-aware authentication plugin. Tests should obtain
+the middleware capability through the narrow `plugin.MiddlewarePlugin`
+interface rather than asserting the registry value's concrete type.
+
+Test constructors should apply `ManagementAPIOption` values to the
+`ManagementAPI` after calling the current three-argument
+`NewManagementAPI(gateway, logger, registry)` constructor. Do not restore a
+variadic constructor solely to accommodate old fixtures.
+
 ## Proposal shadow verification
 
 Promoted high-impact proposal verification is fail-closed when a proposal
