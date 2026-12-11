@@ -110,7 +110,8 @@ func saveEnrollmentTokenRecord(record enrollmentTokenRecord) error {
 }
 
 func loadEnrollmentTokenRecord(id string) (*enrollmentTokenRecord, error) {
-	data, err := os.ReadFile(filepath.Join(enrollmentTokensDir(), id+".json"))
+	dir := enrollmentTokensDir()
+	data, err := os.ReadFile(filepath.Join(dir, id+".json"))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, coreerrors.New(coreerrors.CodeEnrollmentTokenNotFound, "Enrollment token not found")
@@ -121,14 +122,22 @@ func loadEnrollmentTokenRecord(id string) (*enrollmentTokenRecord, error) {
 	if err := json.Unmarshal(data, &record); err != nil {
 		return nil, err
 	}
+	usedAt, err := enrollmentTokenUsedAt(dir, id)
+	if err != nil {
+		return nil, err
+	}
+	if usedAt.After(record.UsedAt) {
+		record.UsedAt = usedAt
+	}
 	return &record, nil
 }
 
 func listEnrollmentTokenRecords() ([]enrollmentTokenRecord, error) {
-	if err := os.MkdirAll(enrollmentTokensDir(), 0700); err != nil {
+	dir := enrollmentTokensDir()
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(enrollmentTokensDir())
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -137,27 +146,42 @@ func listEnrollmentTokenRecords() ([]enrollmentTokenRecord, error) {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(enrollmentTokensDir(), entry.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			continue
 		}
 		var record enrollmentTokenRecord
-		if err := json.Unmarshal(data, &record); err == nil {
-			out = append(out, record)
+		if err := json.Unmarshal(data, &record); err != nil {
+			continue
 		}
+		usedAt, err := enrollmentTokenUsedAt(dir, record.ID)
+		if err != nil {
+			return nil, err
+		}
+		if usedAt.After(record.UsedAt) {
+			record.UsedAt = usedAt
+		}
+		out = append(out, record)
 	}
 	return out, nil
 }
 
 func deleteEnrollmentTokenRecord(id string) error {
-	path := filepath.Join(enrollmentTokensDir(), id+".json")
+	dir := enrollmentTokensDir()
+	path := filepath.Join(dir, id+".json")
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return coreerrors.New(coreerrors.CodeEnrollmentTokenNotFound, "Enrollment token not found")
 		}
 		return err
 	}
-	return os.Remove(path)
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, id+".used")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func isActiveEnrollmentToken(record enrollmentTokenRecord, now time.Time) bool {
