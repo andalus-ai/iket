@@ -19,7 +19,6 @@ import (
 	"github.com/bhangun/iket/pkg/core/authcontext"
 	"github.com/bhangun/iket/pkg/core/credentials"
 	coreerrors "github.com/bhangun/iket/pkg/core/errors"
-	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
 	gatewayruntime "github.com/bhangun/iket/pkg/core/runtime"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/plugin"
@@ -841,8 +840,6 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 	route := baseCfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
 	backend := route.Backends[0]
 	destination := strings.TrimSpace(route.ServiceHost)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 140*time.Millisecond, nil)
 
 	sourceID, err := saveConfigProposal("services_replace", "replace", "deploy-bot", "staging", "", "", nil, nil, nil, 0, nil, 0, 0, "", false, "", "", "rollout", "stage approved", "CHG-1", time.Time{}, 1, map[string]interface{}{"action": "replace"}, baseCfg)
 	if err != nil {
@@ -867,7 +864,7 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 	}
 }
 
-func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
+func TestPromotedProposalFailsClosedWithoutRuntimeShadowTelemetry(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get working directory: %v", err)
@@ -876,49 +873,34 @@ func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
 	if err := os.Chdir(tempDir); err != nil {
 		t.Fatalf("failed to chdir temp dir: %v", err)
 	}
-	defer func() {
-		_ = os.Chdir(wd)
-	}()
+	defer func() { _ = os.Chdir(wd) }()
 
 	baseCfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 		Security: config.SecurityConfig{
 			MutationPolicy: config.MutationPolicy{
 				Enabled: true,
-				RequireVerificationForPromotedHighImpactProposals:           true,
-				RequireShadowEvaluationForPromotedHighImpactProposals:       true,
+				RequireVerificationForPromotedHighImpactProposals: true,
+				RequireShadowEvaluationForPromotedHighImpactProposals: true,
 				MinShadowHealthyVerificationsForPromotedHighImpactProposals: 2,
 			},
 		},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "identity",
-				Host: "http://identity:8080",
-				Routes: []config.RouterConfig{{
-					Path:                  "/auth/{rest:.*}",
-					Methods:               []string{"GET"},
-					ShadowTrafficPercent:  10,
-					ShadowMinRequests:     1,
-					ShadowMaxLatencyDelta: "50ms",
-					Backends: []config.Backend{{
-						URLPattern: "/api/{rest:.*}",
-					}},
-				}},
+		Services: []config.ServiceConfig{{Version: 1, Services: []config.Service{{
+			Name: "identity",
+			Host: "http://identity:8080",
+			Routes: []config.RouterConfig{{
+				Path: "/auth/{rest:.*}", Methods: []string{"GET"},
+				ShadowTrafficPercent: 10, ShadowMinRequests: 1,
+				ShadowMaxLatencyDelta: "50ms",
+				Backends: []config.Backend{{URLPattern: "/api/{rest:.*}"}},
 			}},
-		}},
+		}}}},
 	}
 	gw, err := newRuntimeManagementTestGatewayWithError(baseCfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-
-	route := baseCfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(route.ServiceHost)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 120*time.Millisecond, nil)
 
 	sourceID, err := saveConfigProposal("services_replace", "replace", "deploy-bot", "staging", "", "", nil, nil, nil, 0, nil, 0, 0, "", false, "", "", "rollout", "stage approved", "CHG-2", time.Time{}, 1, map[string]interface{}{"action": "replace"}, baseCfg)
 	if err != nil {
@@ -937,31 +919,16 @@ func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
 		t.Fatalf("failed to load promoted proposal: %v", err)
 	}
 
-	if err := api.enforceProposalVerification(record); err == nil || !strings.Contains(err.Error(), "current streak: 1") {
-		t.Fatalf("expected first healthy shadow verification to be insufficient, got %v", err)
+	err = api.enforceProposalVerification(record)
+	if err == nil || !strings.Contains(err.Error(), "shadow evaluation") {
+		t.Fatalf("expected missing runtime shadow telemetry to fail closed, got %v", err)
 	}
-
 	record, err = loadConfigProposal(promotedID)
 	if err != nil {
-		t.Fatalf("failed to reload proposal after first verification: %v", err)
+		t.Fatalf("failed to reload proposal: %v", err)
 	}
-	if record.ShadowVerificationPasses != 1 {
-		t.Fatalf("expected first healthy shadow verification streak to be 1, got %d", record.ShadowVerificationPasses)
-	}
-
-	if err := api.enforceProposalVerification(record); err != nil {
-		t.Fatalf("expected verification to pass after second consecutive healthy check, got %v", err)
-	}
-
-	record, err = loadConfigProposal(promotedID)
-	if err != nil {
-		t.Fatalf("failed to reload proposal after second verification: %v", err)
-	}
-	if record.ShadowVerificationPasses != 2 {
-		t.Fatalf("expected second healthy shadow verification streak to be 2, got %d", record.ShadowVerificationPasses)
-	}
-	if !record.ShadowReady || record.ShadowReadyAt.IsZero() {
-		t.Fatalf("expected proposal to become shadow-ready after required streak, got ready=%v at=%v", record.ShadowReady, record.ShadowReadyAt)
+	if record.ShadowVerificationPasses != 0 || record.ShadowReady {
+		t.Fatalf("unavailable shadow telemetry must not create a healthy streak: passes=%d ready=%t", record.ShadowVerificationPasses, record.ShadowReady)
 	}
 }
 
@@ -4795,7 +4762,7 @@ func TestResolveLimitClassDigestExplainBundleDiffInputsMergesAssertionPresets(t 
 
 func TestUpdateGatewayConfigReturnsManagedErrorWhenConfigUnavailable(t *testing.T) {
 	api := &ManagementAPI{
-		gateway: &gatewaypkg.Gateway{},
+		gateway: &gatewayruntime.Gateway{},
 		logger:  logging.NewLogger(false),
 	}
 
@@ -5047,8 +5014,8 @@ func TestListClientsRedactsAPIKeys(t *testing.T) {
 
 func TestListClientsRequiresInventoryCapability(t *testing.T) {
 	cfg := clientMutationPolicyTestConfig()
-	registry := plugin.NewRegistry()
-	if err := registry.Register(&failingAPIKeyPlugin{}); err != nil {
+	registry := plugin.NewRegistry(logging.NewLogger(false))
+	if err := registry.Register(asManagementTestPhasePlugin(&failingAPIKeyPlugin{})); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
 	api := NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
@@ -5720,13 +5687,13 @@ func TestGetPluginStatusSupportsDiagnosticsOnlyPlugins(t *testing.T) {
 		},
 	}
 	registry := plugin.NewRegistry()
-	if err := registry.Register(&managementDiagnosticsOnlyPlugin{
+	if err := registry.Register(asManagementTestPhasePlugin(&managementDiagnosticsOnlyPlugin{
 		name: "diagnostics-only",
 		diagnostics: map[string]interface{}{
 			"status":        "degraded",
 			"warning_codes": []string{"export_backlog"},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("failed to register diagnostics-only plugin: %v", err)
 	}
 	api := NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
@@ -5920,7 +5887,7 @@ func newStatefulPluginManagementAPI(t *testing.T, cfg *config.Config) (*Manageme
 	if err := statefulPlugin.Initialize(pluginCfg); err != nil {
 		t.Fatalf("failed to initialize stateful plugin: %v", err)
 	}
-	if err := registry.Register(statefulPlugin); err != nil {
+	if err := registry.Register(asManagementTestPhasePlugin(statefulPlugin)); err != nil {
 		t.Fatalf("failed to register stateful plugin: %v", err)
 	}
 	return NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry), statefulPlugin
