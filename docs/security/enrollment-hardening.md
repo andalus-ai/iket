@@ -21,6 +21,31 @@ not create or trust a second certificate authority.
    Administrators can revoke an unused token through
    `DELETE /api/v1/enrollment/tokens/{id}`.
 
+## Enrollment architecture
+
+The enrollment listener is separate from management authentication and remains
+anchored to the configured enrollment CA. Management creates and revokes token
+records; the enrollment listener only validates a token, validates a CSR, and
+requests a one-time claim before returning a signed certificate.
+
+```mermaid
+sequenceDiagram
+    participant Admin as Management API
+    participant Store as Enrollment Token Store
+    participant Client as Provisioning Client
+    participant CA as Existing Enrollment CA
+
+    Admin->>Store: Create token record (secret digest, expiry)
+    Admin-->>Client: Deliver plaintext token once
+    Client->>Admin: POST /api/v1/enroll (token + CSR)
+    Admin->>Store: Read active token and verify digest/expiry
+    Admin->>CA: Validate and sign CSR
+    Admin->>Store: Atomic rename {id}.json → {id}.used.json
+    Store-->>Admin: Claim won (or already consumed/revoked)
+    Admin-->>Client: Signed client certificate + CA certificate
+    Admin->>Store: Revoke removes active/consumed record
+```
+
 ## One-time redemption and crash behavior
 
 A read-then-write update of the token JSON record is not sufficient: two
