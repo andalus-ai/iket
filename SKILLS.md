@@ -66,7 +66,11 @@ Checklist:
 - distinguish server cert problems from client cert problems
 - distinguish server Docker `./certs` from local `~/.iket/certs`
 - verify SAN behavior for remote host/IP access
-- update install docs when behavior changes
+- verify enrollment token expiry, one-time redemption, and revocation behavior
+- verify the active-to-consumed record transition is atomic across processes sharing the token directory
+- never log enrollment token secrets, CSR private keys, or CA private keys
+- enforce bounded enrollment request bodies and document edge rate limiting
+- update install and security architecture docs when behavior changes
 - improve CLI errors if the likely operator fix is obvious
 
 ## Skill: Docker Operator UX Work
