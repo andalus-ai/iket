@@ -1,5 +1,14 @@
 package gateway
 
+import (
+	"net/http"
+	"sync"
+	"time"
+	"github.com/bhangun/iket/pkg/config"
+)
+
+const defaultBFFStepTimeout = 5 * time.Second
+
 type bffRequestBodyCacheContextKey struct{}
 
 type bffRequestBodyCache struct {
