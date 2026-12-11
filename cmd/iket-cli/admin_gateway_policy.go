@@ -9,6 +9,7 @@ import (
 )
 
 func registerGatewayPolicyCommands(gatewayCmd *cobra.Command) {
+gatewayCmd.AddCommand(&cobra.Command{
 		Use:   "policy-hits",
 		Short: "Get gateway policy-hit counters by reason and route",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,6 +104,4 @@ func registerGatewayPolicyCommands(gatewayCmd *cobra.Command) {
 			return nil
 		},
 	})
-}
-
 }
