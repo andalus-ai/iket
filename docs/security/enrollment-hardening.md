@@ -1,0 +1,166 @@
+# Certificate enrollment security
+
+Iket's certificate enrollment listener is a bootstrap surface. It is intentionally
+separate from the management API and uses the existing enrollment CA; it does
+not create or trust a second certificate authority.
+
+## Token lifecycle
+
+1. An administrator creates a token through the authenticated management API.
+2. Iket generates a random token secret and stores only its SHA-256 digest in
+   the token record. The plaintext token is returned once to the administrator.
+3. The token has a bounded lifetime. The management API accepts
+   `ttl_minutes` from 1 through 1440; an omitted or non-positive value uses
+   the 15-minute default.
+4. The enrolling client submits the token and a CSR to
+   `POST /api/v1/enroll` on the dedicated enrollment listener.
+5. Iket verifies the secret in constant time, checks expiry and prior use,
+   validates and signs the CSR with the configured enrollment CA, then
+   atomically claims the token before returning the certificate.
+6. The token remains visible in the management token inventory as used.
+   Administrators can revoke an unused token through
+   `DELETE /api/v1/enrollment/tokens/{id}`.
+
+## Enrollment architecture
+
+The enrollment listener is separate from management authentication and remains
+anchored to the configured enrollment CA. Management creates and revokes token
+records; the enrollment listener only validates a token, validates a CSR, and
+requests a one-time claim before returning a signed certificate.
+
+```mermaid
+sequenceDiagram
+    participant Admin as Management API
+    participant Store as Enrollment Token Store
+    participant Client as Provisioning Client
+    participant CA as Existing Enrollment CA
+
+    Admin->>Store: Create token record (secret digest, expiry)
+    Admin-->>Client: Deliver plaintext token once
+    Client->>Admin: POST /api/v1/enroll (token + CSR)
+    Admin->>Store: Read active token and verify digest/expiry
+    Admin->>CA: Validate and sign CSR
+    Admin->>Store: Atomic rename {id}.json → {id}.used.json
+    Store-->>Admin: Claim won (or already consumed/revoked)
+    Admin-->>Client: Signed client certificate + CA certificate
+    Admin->>Store: Revoke removes active/consumed record
+```
+
+## One-time redemption and crash behavior
+
+A read-then-write update of the token JSON record is not sufficient: two
+concurrent requests can both read an unused token and both issue certificates.
+Iket now atomically renames the active record from `{id}.json` to
+`{id}.used.json` after the CSR has been validated and signed. The rename is
+the one-time claim operation; only one request can move the active record.
+
+The active and consumed states are represented by distinct files in the same
+directory. Token loading and listing understand both names, and consumed
+records remain visible with a `used_at` timestamp. Revocation removes either
+state. Since redemption and revocation both operate on the same active record,
+the filesystem rename provides a clear ordering: whichever operation removes
+or renames the active record first wins.
+
+The claim is deliberately fail-closed. If the process crashes after the rename,
+the token remains consumed even if the certificate response was not delivered.
+The administrator must issue a new token and retry enrollment. This avoids
+turning an uncertain issuance into a reusable credential.
+
+## Storage and high availability
+
+Enrollment records are stored under Iket's configured enrollment-token
+directory with restrictive directory and file permissions. The one-time claim
+is durable across process restarts.
+
+For multiple gateway replicas, all replicas handling the same token must use
+the same shared filesystem, and that filesystem must provide atomic same-volume
+rename semantics. Separate local or ephemeral token directories do not provide
+cross-replica single-use guarantees. Deployments that cannot meet this storage
+contract should keep enrollment on one active instance until a transactional
+shared enrollment store is configured. A future storage abstraction can replace
+the file rename with a database transaction or conditional state transition
+without changing the HTTP contract.
+
+## Request limits and operational protection
+
+The enrollment and certificate-upload handlers cap JSON request bodies at
+64 KiB. This bounds CSR parsing and prevents unbounded request-body allocation.
+
+The enrollment listener should also be protected by an ingress or network
+edge rate limit, especially for invalid-token attempts. The current token
+claim is cross-process safe on a shared filesystem with atomic rename, but an
+in-process per-IP limiter would not be a reliable fleet-wide abuse control. Do
+not treat CORS as a rate limit or authentication mechanism.
+
+## Audit events and secrets
+
+Structured events include token ID, event outcome/reason, client IP, and
+client certificate common name where applicable. The raw token, token secret,
+private CA key, and request Authorization data must never be logged. The
+token secret is returned only when the token is created; list responses expose
+metadata and never return the secret or its digest.
+
+Useful event names:
+
+- `enrollment_token_created`
+- `enrollment_token_redeemed`
+- `enrollment_token_redemption_rejected`
+- `enrollment_token_revoked`
+
+Rejected redemption events use bounded reason values such as
+`invalid_secret`, `already_used`, `expired`, and `invalid_csr`.
+
+## Example
+
+Create a short-lived token using the management API:
+
+```http
+POST /api/v1/enrollment/tokens
+Content-Type: application/json
+
+{
+  "name": "edge-gateway-01",
+  "ttl_minutes": 15,
+  "server_url": "https://gateway.example.com:9443",
+  "enroll_url": "https://gateway.example.com:9444/api/v1/enroll",
+  "client_cn": "edge-gateway-01"
+}
+```
+
+The response contains the one-time `token` and the enrollment CA certificate.
+Deliver the token to the intended gateway through a protected provisioning
+channel. Do not put it in shell history, source control, logs, or tickets.
+
+Redeem it with a CSR:
+
+```http
+POST /api/v1/enroll
+Content-Type: application/json
+
+{
+  "token": "<id>.<secret>",
+  "name": "edge-gateway-01",
+  "csr_pem": "-----BEGIN CERTIFICATE REQUEST-----\\n...\\n-----END CERTIFICATE REQUEST-----"
+}
+```
+
+A successful redemption returns the signed client certificate and CA
+certificate. Repeating the same request returns a conflict because the token
+has already been consumed. Expired tokens are rejected; revocation removes the
+token before it can be redeemed.
+
+## Deployment checklist
+
+- Keep the enrollment listener on TLS and restrict network reachability to
+  intended provisioning clients.
+- Keep its CORS policy separately opt-in with exact origins only; CORS is not
+  authentication.
+- Protect the listener with edge rate limiting and connection/request limits.
+- Store enrollment records on persistent storage with permissions restricted
+  to the Iket service account.
+- In a multi-replica deployment, verify shared filesystem atomic rename
+  semantics before enabling enrollment on more than one replica.
+- Issue a fresh token after an interrupted or uncertain redemption.
+- Rotate/revoke issued client certificates through the existing CA and
+  certificate lifecycle; token revocation does not revoke certificates already
+  issued.

@@ -56,3 +56,11 @@ methods; headers must be explicit HTTP header names. `maxAge` is limited to
 Existing deployments that rely on browser-based management or enrollment must
 add the relevant explicit origin configuration before upgrading. Non-browser
 CLI and service-to-service clients are not affected by CORS.
+
+## Enrollment token security
+
+CORS is independent of enrollment-token security. Tokens expire, are stored as
+hashes, and are consumed through an atomic one-time claim before a signed
+certificate is returned. See [Certificate enrollment security](enrollment-hardening.md)
+for the token lifecycle, request limits, audit events, shared-storage contract,
+and deployment checklist.
