@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -236,14 +237,14 @@ func (api *ManagementAPI) enrollClientCertificate(w http.ResponseWriter, r *http
 	// read-modify-write of the JSON record.
 	usedAt := time.Now().UTC()
 	if err := claimEnrollmentTokenAt(enrollmentTokensDir(), *record, secret, usedAt); err != nil {
-		switch err {
-		case errEnrollmentTokenSecretInvalid:
+		switch {
+		case errors.Is(err, errEnrollmentTokenSecretInvalid):
 			api.logEnrollmentRedemptionRejected(record.ID, "invalid_secret", r)
 			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenInvalid, "Invalid enrollment token", nil), http.StatusUnauthorized)
-		case errEnrollmentTokenExpired:
+		case errors.Is(err, errEnrollmentTokenExpired):
 			api.logEnrollmentRedemptionRejected(record.ID, "expired", r)
 			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenExpired, "Enrollment token has expired", nil), http.StatusUnauthorized)
-		case errEnrollmentTokenAlreadyUsed:
+		case errors.Is(err, errEnrollmentTokenAlreadyUsed):
 			api.logEnrollmentRedemptionRejected(record.ID, "already_used", r)
 			api.writeManagedError(w, managedError(coreerrors.CodeEnrollmentTokenAlreadyUsed, "Enrollment token has already been used", nil), http.StatusConflict)
 		default:
