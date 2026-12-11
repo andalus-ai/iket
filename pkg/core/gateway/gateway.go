@@ -9,6 +9,7 @@ import (
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/metrics"
 	"github.com/bhangun/iket/pkg/plugin"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 
 	"github.com/gorilla/mux"
 )
@@ -50,6 +51,7 @@ type Gateway struct {
 
 	version        string
 	pluginRegistry *plugin.Registry
+	telemetry      *telemetry.Recorder
 }
 
 // Dependencies contains all the dependencies required to create a Gateway.
@@ -95,6 +97,7 @@ func NewGateway(deps Dependencies, version string) (*Gateway, error) {
 		},
 		version:        version,
 		pluginRegistry: deps.Registry,
+		telemetry:      telemetry.NewRecorder(0),
 	}
 	if gateway.pluginRegistry == nil {
 		gateway.pluginRegistry = plugin.NewRegistry(gateway.logger)
