@@ -142,6 +142,20 @@ When a report sounds ambiguous, use this order:
 4. Verify ownership and permissions on host bind mounts
 5. Verify live endpoint behavior from the actual client URL
 
+## Skill: Phase Runtime Management API Tests
+
+Use this when touching:
+- `pkg/api/management_*.go`
+- management API test fixtures
+- phase-based runtime telemetry and management capabilities
+
+Checklist:
+- Construct management fixtures with `newRuntimeManagementTestGateway`; do not use the retired `pkg/core/gateway.NewGateway` with `NewManagementAPI`.
+- Register phase-aware plugins in the runtime registry. Adapt legacy middleware plugins only in test-only adapters when the test specifically needs their middleware behavior.
+- Assert current management capability boundaries honestly. A handler returning HTTP 501 must be tested as unavailable; do not recreate legacy success by wiring the retired gateway into production APIs.
+- For telemetry tests, record `telemetry.Event` values through the runtime gateway and assert bounded-history semantics; never fabricate empty-success or healthy outcomes.
+- Update `docs/architecture/management-runtime-contract.md` when a capability becomes available or its failure semantics change.
+
 ## Validation Defaults
 
 Usually enough while iterating:
