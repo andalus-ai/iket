@@ -41,6 +41,27 @@ Test constructors should apply `ManagementAPIOption` values to the
 `NewManagementAPI(gateway, logger, registry)` constructor. Do not restore a
 variadic constructor solely to accommodate old fixtures.
 
+## Rate-limit and policy alert capability boundary
+
+The phase-based runtime currently exposes bounded request, rate-limit, and policy
+telemetry summaries through its telemetry recorder. It does not yet implement
+the legacy detailed limiter bucket/class alert aggregation, policy alert
+aggregation, or their notification/reconciliation workflows.
+
+The corresponding management handlers return HTTP 501
+(`Not Implemented`) with an explicit capability message. They must not return
+an empty success response, infer zero activity, or attach the retired
+`pkg/core/gateway` implementation to `ManagementAPI` to preserve legacy
+behavior. Tests for these endpoints should assert the 501 capability contract
+using a phase-based runtime gateway.
+
+A future implementation should build on bounded `telemetry.Event` records
+with stable service/route identifiers, one-way bucket identifiers, freshness
+windows, and explicit retention semantics. It must preserve alert severity,
+cooldown, webhook filtering, and incident lifecycle behavior before replacing
+the 501 responses. The legacy alert tests are not evidence that those
+capabilities are available in the phase-based runtime.
+
 ## Proposal shadow verification
 
 Promoted high-impact proposal verification is fail-closed when a proposal
