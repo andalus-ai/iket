@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -46,6 +47,30 @@ func claimEnrollmentTokenAt(dir string, record enrollmentTokenRecord, secret str
 			return fmt.Errorf("claim enrollment token: %w", errEnrollmentTokenAlreadyUsed)
 		}
 		return fmt.Errorf("claim enrollment token: %w", err)
+	}
+
+	// Update the already-renamed record without O_CREATE. If revocation removes
+	// the consumed file concurrently, this must not recreate it.
+	record.UsedAt = now.UTC()
+	data, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode consumed enrollment token: %w", err)
+	}
+	file, err := os.OpenFile(usedPath, os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return fmt.Errorf("persist consumed enrollment token: %w", err)
+	}
+	_, writeErr := file.Write(data)
+	syncErr := file.Sync()
+	closeErr := file.Close()
+	if writeErr != nil {
+		return fmt.Errorf("write consumed enrollment token: %w", writeErr)
+	}
+	if syncErr != nil {
+		return fmt.Errorf("sync consumed enrollment token: %w", syncErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close consumed enrollment token: %w", closeErr)
 	}
 	return nil
 }
