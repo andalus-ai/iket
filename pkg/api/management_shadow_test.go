@@ -1,141 +1,46 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
+
 	"github.com/bhangun/iket/pkg/config"
-	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
-func TestGetGatewayShadowReportReturnsRouteSummaries(t *testing.T) {
-	cfg := &config.Config{
-		Server: config.ServerConfig{Port: 8080},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "identity",
-				Host: "http://identity-default:8080",
-				Routes: []config.RouterConfig{{
-					Path:                 "/auth/{rest:.*}",
-					Methods:              []string{"GET"},
-					ShadowTrafficPercent: 100,
-					Backends: []config.Backend{{
-						URLPattern: "/v1/{rest:.*}",
-						Host:       "http://identity-v1:8080",
-					}},
-				}},
-			}},
-		}},
-	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{
-		Config: cfg,
-		Logger: logging.NewLogger(false),
-	}, "test")
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
-	route := cfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(backend.Host)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 140*time.Millisecond, nil)
+func TestGatewayShadowEndpointsReportUnavailableRuntimeCapabilities(t *testing.T) {
+	cfg := &config.Config{Server: config.ServerConfig{Port: 8080}}
+	api := NewManagementAPI(newRuntimeManagementTestGateway(t, cfg), logging.NewLogger(false), nil)
 
-	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/shadow-report", nil)
-	resp := httptest.NewRecorder()
+	tests := []struct {
+		name            string
+		handler         http.HandlerFunc
+		expectedMessage string
+	}{
+		{
+			name:            "shadow report",
+			handler:         api.getGatewayShadowReport,
+			expectedMessage: "shadow route reporting is not available in the phase-based runtime",
+		},
+		{
+			name:            "shadow evaluation",
+			handler:         api.getGatewayShadowEvaluation,
+			expectedMessage: "shadow route evaluation is not available in the phase-based runtime",
+		},
+	}
 
-	api.getGatewayShadowReport(resp, req)
-
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.Code)
-	}
-	var payload struct {
-		Routes []struct {
-			ServiceName    string `json:"service_name"`
-			RoutePath      string `json:"route_path"`
-			ShadowRequests int    `json:"shadow_requests"`
-		} `json:"routes"`
-		Total int `json:"total"`
-	}
-	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if payload.Total != 1 || len(payload.Routes) != 1 {
-		t.Fatalf("expected one shadow route summary, got %+v", payload)
-	}
-	if payload.Routes[0].ServiceName != "identity" || payload.Routes[0].ShadowRequests != 1 {
-		t.Fatalf("unexpected shadow report payload: %+v", payload.Routes[0])
-	}
-}
-
-func TestGetGatewayShadowEvaluationReturnsThresholdResults(t *testing.T) {
-	cfg := &config.Config{
-		Server: config.ServerConfig{Port: 8080},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "identity",
-				Host: "http://identity-default:8080",
-				Routes: []config.RouterConfig{{
-					Path:                  "/auth/{rest:.*}",
-					Methods:               []string{"GET"},
-					ShadowTrafficPercent:  100,
-					ShadowMinRequests:     1,
-					ShadowMaxLatencyDelta: "10ms",
-					Backends: []config.Backend{{
-						URLPattern: "/v1/{rest:.*}",
-						Host:       "http://identity-v1:8080",
-					}},
-				}},
-			}},
-		}},
-	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{
-		Config: cfg,
-		Logger: logging.NewLogger(false),
-	}, "test")
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
-	route := cfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(backend.Host)
-	gw.RecordBackendSuccessForTest(route, backend, destination, http.StatusOK, 100*time.Millisecond, time.Now().UTC())
-	gw.RecordShadowResultForTest(route, backend, destination, http.StatusOK, 140*time.Millisecond, nil)
-
-	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/shadow-evaluate", nil)
-	resp := httptest.NewRecorder()
-
-	api.getGatewayShadowEvaluation(resp, req)
-
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.Code)
-	}
-	var payload struct {
-		Total      int  `json:"total"`
-		Failed     int  `json:"failed"`
-		WithPolicy int  `json:"with_policy"`
-		AllHealthy bool `json:"all_healthy"`
-		Routes     []struct {
-			ServiceName      string   `json:"service_name"`
-			PolicyConfigured bool     `json:"policy_configured"`
-			Healthy          bool     `json:"healthy"`
-			Reasons          []string `json:"reasons"`
-		} `json:"routes"`
-	}
-	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if payload.Total != 1 || payload.WithPolicy != 1 || payload.Failed != 1 || payload.AllHealthy {
-		t.Fatalf("unexpected shadow evaluation payload: %+v", payload)
-	}
-	if payload.Routes[0].ServiceName != "identity" || payload.Routes[0].Healthy || !payload.Routes[0].PolicyConfigured {
-		t.Fatalf("unexpected route evaluation: %+v", payload.Routes[0])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			tt.handler(response, httptest.NewRequest(http.MethodGet, "/api/v1/gateway/shadow", nil))
+			if response.Code != http.StatusNotImplemented {
+				t.Fatalf("expected 501 Not Implemented, got %d: %s", response.Code, response.Body.String())
+			}
+			if !strings.Contains(response.Body.String(), tt.expectedMessage) {
+				t.Fatalf("expected capability message %q, got %q", tt.expectedMessage, response.Body.String())
+			}
+		})
 	}
 }

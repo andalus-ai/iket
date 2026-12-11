@@ -363,7 +363,7 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testi
 	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-b", 0, base.Add(-20*time.Second))
 	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-c", 0, base.Add(-10*time.Second))
 
-	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
+	api := NewManagementAPI(newRuntimeManagementTestGateway(t, cfg), logging.NewLogger(false), nil)
 	summary := gw.RouteLimitClassAlertSummaryAt(base, 5*time.Minute, 3)
 	api.updateGatewayLimitClassAlertIncidentState(summary.Alerts, base)
 
