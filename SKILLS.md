@@ -169,3 +169,10 @@ Use a broader suite before closing larger changes:
 ```bash
 go test ./...
 ```
+
+### Additional telemetry and shadow test rules
+
+- Seed phase-runtime telemetry through RecordTelemetryEvent with stable route/service identifiers and opaque bucket IDs; never use raw client or bucket keys.
+- Assert request/rate-limit/policy summaries against retained-event semantics and test the since filter.
+- Keep detailed legacy limiter aggregations and shadow report/evaluation tests at the explicit HTTP 501 capability boundary until real runtime producers exist.
+- For incident/snooze lifecycle tests that exercise management state transitions only, seed management incident state directly; do not instantiate the retired proxy gateway to manufacture limiter events.

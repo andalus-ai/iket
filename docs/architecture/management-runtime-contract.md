@@ -87,3 +87,19 @@ go test ./pkg/core/runtime ./pkg/core/telemetry ./pkg/plugin
 go test ./...
 go test -race ./pkg/api ./pkg/core/runtime ./pkg/core/telemetry ./pkg/plugin
 ```
+
+## Telemetry summary test contract
+
+The phase runtime exposes request, rate-limit, and policy summaries derived from
+its bounded in-memory telemetry recorder. Management tests should seed
+telemetry.Event values through runtime.Gateway.RecordTelemetryEvent and assert
+the resulting summaries, including the optional RFC3339Nano since filter. These
+summaries describe retained events, not durable lifetime totals.
+
+Detailed legacy limiter hit/bucket/class aggregations remain HTTP 501 until the
+runtime has a producer and aggregation contract for them.
+
+Shadow report and evaluation endpoints also remain HTTP 501 until real
+KindShadow and KindBackend producers, freshness rules, and proposal-verification
+integration exist. Tests must not simulate those capabilities by invoking
+retired gateway test hooks.

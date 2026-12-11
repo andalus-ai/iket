@@ -352,18 +352,13 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testi
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
-	route := cfg.Services[0].Services[0].Routes[0]
-	route.ServiceName = "agent"
+	gw := newRuntimeManagementTestGateway(t, cfg)
 	base := time.Now().UTC()
 	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-a", 0, base.Add(-30*time.Second))
 	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-b", 0, base.Add(-20*time.Second))
 	gw.RecordRouteLimitHitForBucketTest(route, "concurrency_queue_full", "jwt_sub", "vip-c", 0, base.Add(-10*time.Second))
 
-	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
+	api := NewManagementAPI(newRuntimeManagementTestGateway(t, cfg), logging.NewLogger(false), nil)
 	summary := gw.RouteLimitClassAlertSummaryAt(base, 5*time.Minute, 3)
 	api.updateGatewayLimitClassAlertIncidentState(summary.Alerts, base)
 
