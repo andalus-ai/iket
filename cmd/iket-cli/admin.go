@@ -1,16 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/url"
-	"os"
-	"sort"
-	"strings"
-	"time"
-
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
+	"net/url"
+	"strings"
 )
 
 var gatewayPolicyHitsWindow string
