@@ -28,7 +28,7 @@ func (p *managementAPIKeyPhasePlugin) Execute(*engine.ExecutionContext) error {
 }
 
 func (p *managementAPIKeyPhasePlugin) OnFailure() engine.FailureMode {
-	return engine.FailureModeFailClosed
+	return engine.FailureModeDeny
 }
 
 func (p *managementAPIKeyPhasePlugin) Timeout() time.Duration {
