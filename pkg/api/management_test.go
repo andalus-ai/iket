@@ -757,7 +757,7 @@ func TestEnforceProposalVerificationRejectsDriftedPromotedProposal(t *testing.T)
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: baseCfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(baseCfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -832,7 +832,7 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: baseCfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(baseCfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -908,7 +908,7 @@ func TestPromotedProposalRequiresHealthyShadowVerificationStreak(t *testing.T) {
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: baseCfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(baseCfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2240,7 +2240,7 @@ func TestNotifyProposalQueueDigestEmitsDigestAndSLABreachEvents(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2336,7 +2336,7 @@ func TestReconcileProposalQueueDigestNotificationsDebouncesUnchangedDigests(t *t
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2440,7 +2440,7 @@ func TestNotifyProposalQueueDigestHonorsWebhookSLABreachThresholds(t *testing.T)
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2550,7 +2550,7 @@ func TestNotifyProposalQueueDigestHonorsWebhookSustainedSLABreachThresholds(t *t
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2667,7 +2667,7 @@ func TestNotifyProposalQueueDigestHonorsWebhookSLABreachTierThresholds(t *testin
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2770,7 +2770,7 @@ func TestNotifyProposalQueueDigestHonorsWebhookSLABreachCooldownWithTierBypass(t
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2872,7 +2872,7 @@ func TestNotifyProposalQueueDigestEmitsSLAResolvedForSameIncident(t *testing.T) 
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -2997,7 +2997,7 @@ func TestNotifyProposalQueueDigestEmitsSLAStageChangedProgression(t *testing.T) 
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3066,7 +3066,7 @@ func TestGetGatewayBackendsReturnsBackendStatuses(t *testing.T) {
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3127,7 +3127,7 @@ func TestGetGatewayRoutePolicyReturnsResolvedInspection(t *testing.T) {
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3210,7 +3210,7 @@ func TestDiffGatewayRoutePolicyReturnsChangedFields(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3282,7 +3282,7 @@ func TestGetGatewayLimitClassDigestProfileReturnsResolvedInspection(t *testing.T
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3358,7 +3358,7 @@ func TestInspectGatewayLimitClassDigestAssertionPresetReturnsResolvedChain(t *te
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3412,7 +3412,7 @@ func TestExplainGatewayLimitClassDigestAssertionPresetReturnsRulesTrace(t *testi
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3468,7 +3468,7 @@ func TestGetGatewayLimitClassDigestAssertionGroupPresetReturnsInspection(t *test
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3524,7 +3524,7 @@ func TestDiffGatewayLimitClassDigestAssertionGroupPresetReturnsChangedFields(t *
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3583,7 +3583,7 @@ func TestExplainGatewayLimitClassDigestAssertionGroupPresetReturnsTrace(t *testi
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3639,7 +3639,7 @@ func TestDiffGatewayLimitClassDigestAssertionGroupPresetExplanationReturnsStageD
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3705,7 +3705,7 @@ func TestExplainGatewayLimitClassDigestAssertionGroupPresetBundleReturnsMultiple
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3770,7 +3770,7 @@ func TestDiffGatewayLimitClassDigestAssertionGroupPresetExplanationBundleReturns
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3824,7 +3824,7 @@ func TestDiffGatewayLimitClassDigestAssertionPresetReturnsChangedFields(t *testi
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3877,7 +3877,7 @@ func TestDiffGatewayLimitClassDigestAssertionPresetExplanationReturnsStageDiffs(
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3943,7 +3943,7 @@ func TestExplainGatewayLimitClassDigestAssertionPresetBundleReturnsKinds(t *test
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -3999,7 +3999,7 @@ func TestExplainGatewayLimitClassDigestAssertionPresetBundleResolvesNamedBundles
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4047,7 +4047,7 @@ func TestDiffGatewayLimitClassDigestAssertionPresetExplanationBundleReturnsChang
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4163,7 +4163,7 @@ func TestDiffGatewayLimitClassDigestAssertionPresetExplanationBundleSupportsDiff
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4245,7 +4245,7 @@ func TestDiffGatewayLimitClassDigestProfileSupportsWebhookAndProfileTargets(t *t
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4321,7 +4321,7 @@ func TestExplainGatewayLimitClassDigestProfileReturnsFieldTrace(t *testing.T) {
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4389,7 +4389,7 @@ func TestDiffGatewayLimitClassDigestProfileExplanationReturnsStageDiffs(t *testi
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4464,7 +4464,7 @@ func TestExplainGatewayLimitClassDigestProfileBundleReturnsMultipleFieldTraces(t
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4564,7 +4564,7 @@ func TestDiffGatewayLimitClassDigestProfileExplainBundleReturnsFieldDiffs(t *tes
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -4665,7 +4665,7 @@ func TestDiffGatewayLimitClassDigestProfileExplainBundleRejectsRoleMismatch(t *t
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -8808,7 +8808,7 @@ func TestGetGatewayLimitClassIncidentsReturnsOpenIncidents(t *testing.T) {
 			}},
 		}},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -8865,7 +8865,7 @@ func TestGetGatewayLimitClassIncidentsSupportsFilters(t *testing.T) {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -8971,7 +8971,7 @@ func TestAcknowledgeGatewayLimitClassIncidentUpdatesStateAndEmitsEvent(t *testin
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9191,7 +9191,7 @@ func TestGetGatewayLimitClassSnoozesSupportsExpiringWithinFilter(t *testing.T) {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9304,7 +9304,7 @@ func TestNotifyGatewayLimitClassSnoozesEmitsExpiryEvents(t *testing.T) {
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9387,7 +9387,7 @@ func TestNotifyGatewayLimitClassSnoozesHonorsWebhookCooldown(t *testing.T) {
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9467,7 +9467,7 @@ func TestNotifyGatewayLimitClassSnoozesHonorsWebhookRemainingThreshold(t *testin
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9554,7 +9554,7 @@ func TestNotifyGatewayLimitClassSnoozesHonorsWebhookSeverityFloor(t *testing.T) 
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9642,7 +9642,7 @@ func TestNotifyGatewayLimitClassSnoozesHonorsWebhookStageFilter(t *testing.T) {
 			}},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9736,7 +9736,7 @@ func TestNotifyGatewayLimitClassSnoozesUsesConfiguredStageThresholds(t *testing.
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9822,7 +9822,7 @@ func TestNotifyGatewayLimitClassSnoozesUsesBucketClassStageThresholds(t *testing
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -9904,7 +9904,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsAutoEmitsAndHonorsOnlyOnCh
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10009,7 +10009,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsEmitsStageChanged(t *testi
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10107,7 +10107,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsEmitsResumed(t *testing.T)
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10192,7 +10192,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsHonorsWebhookEventTypeFilt
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10279,7 +10279,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsHonorsBucketClassEventPoli
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10405,7 +10405,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsHonorsBucketClassDigestExc
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10519,7 +10519,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsDigestExclusionAddsSummary
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10675,7 +10675,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsHonorsDetailedMinBucketCla
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10812,7 +10812,7 @@ func TestReconcileGatewayLimitClassSnoozeNotificationsHonorsDetailedMaxBucketCla
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -10935,7 +10935,7 @@ func TestNotifyGatewayLimitClassSnoozesShapesDigestPerWebhookBudget(t *testing.T
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -11065,7 +11065,7 @@ func TestNotifyGatewayLimitClassSnoozesShapesDigestPerWebhookSeverity(t *testing
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -12906,7 +12906,7 @@ func TestGetProposalReadinessReportsBlockingConditions(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -12986,7 +12986,7 @@ func TestGetProposalQueueIncludesReadinessSummary(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -13177,7 +13177,7 @@ func TestGetProposalQueueSupportsFiltersAndGroupedSummary(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -13359,7 +13359,7 @@ func TestApplyReadyProposalQueueAppliesOnlyReadyCandidates(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -13474,7 +13474,7 @@ func TestGetBlockedProposalQueueReportAggregatesReasons(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -13556,7 +13556,7 @@ func TestExplainBlockedProposalReturnsDiagnosis(t *testing.T) {
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
@@ -13622,7 +13622,7 @@ func TestApproveReadyProposalQueueApprovesApprovalBlockedCandidates(t *testing.T
 			},
 		},
 	}
-	gw, err := gatewaypkg.NewGateway(gatewaypkg.Dependencies{Config: cfg, Logger: logging.NewLogger(false)}, "test")
+	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
 		t.Fatalf("failed to create gateway: %v", err)
 	}
