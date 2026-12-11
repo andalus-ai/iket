@@ -479,4 +479,3 @@ func addProposalBatchCommands(proposalCmd *cobra.Command, options proposalQueueC
 
 	proposalCmd.AddCommand(batchCmd)
 }
-}
