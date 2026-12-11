@@ -26,6 +26,12 @@ type proposalQueueCommandOptions struct {
 }
 
 func addProposalQueueAndBatchCommands(proposalCmd *cobra.Command, options proposalQueueCommandOptions) {
+	addProposalQueueReadCommands(proposalCmd, options)
+	addProposalReadyMutationCommands(proposalCmd, options)
+	addProposalBatchCommands(proposalCmd, options)
+}
+
+func addProposalQueueReadCommands(proposalCmd *cobra.Command, options proposalQueueCommandOptions) {
 	queueCmd := &cobra.Command{
 		Use:   "queue",
 		Short: "Show proposals with readiness summaries and current blockers",
@@ -220,6 +226,9 @@ func addProposalQueueAndBatchCommands(proposalCmd *cobra.Command, options propos
 	exportBlockedCmd.Flags().StringVar(options.status, "status", "", "Only include blocked proposals in one status")
 	proposalCmd.AddCommand(exportBlockedCmd)
 
+}
+
+func addProposalReadyMutationCommands(proposalCmd *cobra.Command, options proposalQueueCommandOptions) {
 	approveReadyCmd := &cobra.Command{
 		Use:   "approve-ready",
 		Short: "Record approvals for approval-blocked proposals oldest-first",
@@ -280,6 +289,9 @@ func addProposalQueueAndBatchCommands(proposalCmd *cobra.Command, options propos
 	applyReadyCmd.Flags().IntVar(options.limit, "limit", 0, "Limit the number of ready proposals to apply")
 	proposalCmd.AddCommand(applyReadyCmd)
 
+}
+
+func addProposalBatchCommands(proposalCmd *cobra.Command, options proposalQueueCommandOptions) {
 	batchCmd := &cobra.Command{
 		Use:   "batch",
 		Short: "Preview and execute filtered proposal queue batches",
@@ -466,4 +478,5 @@ func addProposalQueueAndBatchCommands(proposalCmd *cobra.Command, options propos
 	batchCmd.AddCommand(batchActCmd)
 
 	proposalCmd.AddCommand(batchCmd)
+}
 }
