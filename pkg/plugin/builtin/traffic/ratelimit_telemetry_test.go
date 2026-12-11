@@ -20,6 +20,7 @@ func TestRateLimitPluginEmitsTypedTelemetryWithoutBucketSecrets(t *testing.T) {
 		"requests_per_second": 0.01,
 		"burst": 1,
 		"strategy": string(StrategyPerRoute),
+		"bucket_class": "payments",
 	}); err != nil {
 		t.Fatalf("initialize plugin: %v", err)
 	}
@@ -54,5 +55,19 @@ func TestRateLimitPluginEmitsTypedTelemetryWithoutBucketSecrets(t *testing.T) {
 	}
 	if allowed.BucketID != "" || limited.BucketID != "" {
 		t.Fatal("raw limiter keys must not be recorded as bucket identifiers")
+	}
+	if allowed.BucketClass != "payments" || limited.BucketClass != "payments" {
+		t.Fatalf("configured bucket class should be attached to every event: allowed=%+v limited=%+v", allowed, limited)
+	}
+}
+
+func TestRateLimitPluginRejectsUnsafeBucketClass(t *testing.T) {
+	plugin := NewRateLimitPlugin(logging.NewLogger(false))
+	defer func() { _ = plugin.Close() }()
+	if err := plugin.Initialize(map[string]interface{}{
+		"enabled": true,
+		"bucket_class": "customer@example.com",
+	}); err == nil {
+		t.Fatal("expected unsafe bucket class to be rejected")
 	}
 }

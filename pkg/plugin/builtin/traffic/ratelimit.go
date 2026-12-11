@@ -3,6 +3,7 @@ package traffic
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,7 +27,8 @@ type RateLimitPlugin struct {
 	burst             int
 
 	// Limiting strategy
-	strategy LimitStrategy // per_ip, per_user, per_route, global
+	strategy    LimitStrategy // per_ip, per_user, per_route, global
+	bucketClass string
 
 	// Storage
 	limiters   map[string]*rateLimiter
@@ -69,6 +71,7 @@ func NewRateLimitPlugin(logger *logging.Logger) *RateLimitPlugin {
 		requestsPerSecond: 100,
 		burst:             200,
 		strategy:          StrategyPerIP,
+		bucketClass:       string(StrategyPerIP),
 		limiters:          make(map[string]*rateLimiter),
 		cleanupInterval:   5 * time.Minute,
 		cleanupDone:       make(chan struct{}),
@@ -132,6 +135,12 @@ func (p *RateLimitPlugin) Initialize(config map[string]interface{}) error {
 	// Strategy
 	if strategy, ok := config["strategy"].(string); ok {
 		p.strategy = LimitStrategy(strategy)
+		if _, configured := config["bucket_class"]; !configured {
+			p.bucketClass = strategy
+		}
+	}
+	if bucketClass, ok := config["bucket_class"].(string); ok {
+		p.bucketClass = strings.TrimSpace(bucketClass)
 	}
 
 	// Headers
@@ -150,6 +159,9 @@ func (p *RateLimitPlugin) Initialize(config map[string]interface{}) error {
 
 	if p.burst <= 0 {
 		return fmt.Errorf("burst must be positive")
+	}
+	if !validBucketClass(p.bucketClass) {
+		return fmt.Errorf("bucket_class must be 1-64 characters using letters, digits, dot, underscore, colon, or hyphen")
 	}
 
 	p.logger.Info("Rate limit plugin initialized",
@@ -181,7 +193,6 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 	if !reservation.OK() {
 		// Rate limit exceeded
 		p.logger.Warn("Rate limit exceeded",
-			logging.String("key", key),
 			logging.String("strategy", string(p.strategy)),
 			logging.String("request_id", ctx.RequestID),
 		)
@@ -195,8 +206,8 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
-		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "limit_exceeded", LimitType: "token_bucket", KeyType: string(p.strategy), Duration: time.Since(started)})
-		return fmt.Errorf("rate limit exceeded for %s", key)
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "limit_exceeded", LimitType: "token_bucket", KeyType: string(p.strategy), BucketClass: p.bucketClass, Duration: time.Since(started)})
+		return fmt.Errorf("rate limit exceeded")
 	}
 
 	// Check if we need to wait
@@ -213,7 +224,7 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 			p.setRateLimitHeaders(ctx, limiter.limiter, true)
 		}
 
-		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "retry_delay", LimitType: "token_bucket", KeyType: string(p.strategy), QueueWait: delay, Duration: time.Since(started)})
+		ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "limited", Reason: "retry_delay", LimitType: "token_bucket", KeyType: string(p.strategy), BucketClass: p.bucketClass, QueueWait: delay, Duration: time.Since(started)})
 		return fmt.Errorf("rate limit exceeded, retry after %s", delay)
 	}
 
@@ -226,11 +237,10 @@ func (p *RateLimitPlugin) Execute(ctx *engine.ExecutionContext) error {
 	}
 
 	p.logger.Debug("Rate limit check passed",
-		logging.String("key", key),
 		logging.String("request_id", ctx.RequestID),
 	)
 
-	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "allowed", LimitType: "token_bucket", KeyType: string(p.strategy), Duration: time.Since(started)})
+	ctx.RecordTelemetryEvent(telemetry.Event{Kind: telemetry.KindRateLimit, Outcome: "allowed", LimitType: "token_bucket", KeyType: string(p.strategy), BucketClass: p.bucketClass, Duration: time.Since(started)})
 	return nil
 }
 
@@ -295,7 +305,6 @@ func (p *RateLimitPlugin) getLimiter(key string) *rateLimiter {
 	p.limiters[key] = limiter
 
 	p.logger.Debug("Created new rate limiter",
-		logging.String("key", key),
 		logging.Float64("rps", p.requestsPerSecond),
 		logging.Int("burst", p.burst),
 	)
@@ -416,9 +425,7 @@ func (p *RateLimitPlugin) ResetLimiter(key string) {
 
 	delete(p.limiters, key)
 
-	p.logger.Info("Rate limiter reset",
-		logging.String("key", key),
-	)
+	p.logger.Info("Rate limiter reset")
 }
 
 // ResetAllLimiters clears all rate limiters
@@ -432,4 +439,19 @@ func (p *RateLimitPlugin) ResetAllLimiters() {
 	p.logger.Info("All rate limiters reset",
 		logging.Int("count", count),
 	)
+}
+
+// validBucketClass accepts bounded, operator-defined low-cardinality labels.
+func validBucketClass(value string) bool {
+	if len(value) == 0 || len(value) > 64 {
+		return false
+	}
+	for _, r := range value {
+		if (r >= 97 && r <= 122) || (r >= 65 && r <= 90) ||
+			(r >= 48 && r <= 57) || strings.ContainsRune("._:-", r) {
+			continue
+		}
+		return false
+	}
+	return true
 }

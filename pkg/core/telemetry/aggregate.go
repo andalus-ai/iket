@@ -23,7 +23,7 @@ type RouteAggregate struct {
 	MaxQueueWait time.Duration `json:"max_queue_wait,omitempty"`
 }
 
-// BucketAggregate groups rate-limit events by their non-reversible bucket ID.
+// BucketAggregate groups rate-limit events by a safe bucket ID or configured class.
 type BucketAggregate struct {
 	Service     string `json:"service,omitempty"`
 	Route       string `json:"route,omitempty"`
@@ -84,7 +84,7 @@ func AggregateRateLimits(events []Event, since time.Time) RateLimitSummary {
 				route.MaxQueueWait = event.QueueWait
 			}
 		}
-		if event.BucketID == "" {
+		if event.BucketID == "" && event.BucketClass == "" {
 			continue
 		}
 		bk := bucketKey{event.Service, event.Route, event.LimitType, event.KeyType, event.BucketID, event.BucketClass}

@@ -10,7 +10,7 @@ func TestAggregateRateLimitsGroupsAndSortsRetainedEvents(t *testing.T) {
 	events := []Event{
 		{At: base, Kind: KindRateLimit, Service: "billing", Route: "/v1/pay", LimitType: "rate", KeyType: "client", BucketID: "b-1", BucketClass: "gold", QueueWait: 10 * time.Millisecond},
 		{At: base.Add(time.Second), Kind: KindRateLimit, Service: "billing", Route: "/v1/pay", LimitType: "rate", KeyType: "client", BucketID: "b-1", BucketClass: "gold"},
-		{At: base.Add(2 * time.Second), Kind: KindRateLimit, Service: "catalog", Route: "/v1/items", LimitType: "concurrency_queue_full", KeyType: "global"},
+		{At: base.Add(2 * time.Second), Kind: KindRateLimit, Service: "catalog", Route: "/v1/items", LimitType: "concurrency_queue_full", KeyType: "global", BucketClass: "shared"},
 		{At: base.Add(3 * time.Second), Kind: KindPolicy, Service: "billing", Route: "/v1/pay", Reason: "denied"},
 		{At: base.Add(-time.Second), Kind: KindRateLimit, Service: "old", Route: "/old", LimitType: "rate"},
 	}
@@ -27,7 +27,8 @@ func TestAggregateRateLimitsGroupsAndSortsRetainedEvents(t *testing.T) {
 	if summary.Routes[0].AverageQueueWait != 10*time.Millisecond {
 		t.Fatalf("average queue wait must use queued samples only, got %s", summary.Routes[0].AverageQueueWait)
 	}
-	if len(summary.Buckets) != 1 || summary.Buckets[0].BucketID != "b-1" || summary.Buckets[0].Count != 2 {
+	if len(summary.Buckets) != 2 || summary.Buckets[0].BucketID != "b-1" || summary.Buckets[0].Count != 2 ||
+		summary.Buckets[1].BucketID != "" || summary.Buckets[1].BucketClass != "shared" || summary.Buckets[1].Count != 1 {
 		t.Fatalf("unexpected bucket aggregates: %+v", summary.Buckets)
 	}
 }
