@@ -25,20 +25,21 @@ not create or trust a second certificate authority.
 
 A read-then-write update of the token JSON record is not sufficient: two
 concurrent requests can both read an unused token and both issue certificates.
-Iket now creates a sibling `.used` marker using exclusive file creation
-(`O_CREATE | O_EXCL`). The filesystem arbitrates the claim, so only one
-request can create the marker, including requests handled by separate gateway
-processes that share the same enrollment-token directory.
+Iket now atomically renames the active record from `{id}.json` to
+`{id}.used.json` after the CSR has been validated and signed. The rename is
+the one-time claim operation; only one request can move the active record.
 
-The marker is the authoritative consumed state. The JSON `used_at` field is
-maintained for compatibility and operator visibility; token loading and
-listing also consult the marker. Revocation removes both the token record and
-its marker.
+The active and consumed states are represented by distinct files in the same
+directory. Token loading and listing understand both names, and consumed
+records remain visible with a `used_at` timestamp. Revocation removes either
+state. Since redemption and revocation both operate on the same active record,
+the filesystem rename provides a clear ordering: whichever operation removes
+or renames the active record first wins.
 
-The marker is deliberately fail-closed. If the process crashes after creating
-the marker, the token remains consumed even if the certificate response was
-not delivered. The administrator must issue a new token and retry enrollment.
-This avoids turning an uncertain issuance into a reusable credential.
+The claim is deliberately fail-closed. If the process crashes after the rename,
+the token remains consumed even if the certificate response was not delivered.
+The administrator must issue a new token and retry enrollment. This avoids
+turning an uncertain issuance into a reusable credential.
 
 ## Storage and high availability
 
@@ -47,13 +48,13 @@ directory with restrictive directory and file permissions. The one-time claim
 is durable across process restarts.
 
 For multiple gateway replicas, all replicas handling the same token must use
-the same shared filesystem, and that filesystem must provide atomic exclusive
-file creation semantics. Separate local/ephemeral token directories do not
-provide cross-replica single-use guarantees. Deployments that cannot meet this
-storage contract should keep enrollment on one active instance until a
-transactional shared enrollment store is configured. A future storage
-abstraction can replace the file claim with a database conditional insert or
-compare-and-swap without changing the HTTP contract.
+the same shared filesystem, and that filesystem must provide atomic same-volume
+rename semantics. Separate local or ephemeral token directories do not provide
+cross-replica single-use guarantees. Deployments that cannot meet this storage
+contract should keep enrollment on one active instance until a transactional
+shared enrollment store is configured. A future storage abstraction can replace
+the file rename with a database transaction or conditional state transition
+without changing the HTTP contract.
 
 ## Request limits and operational protection
 
@@ -62,9 +63,9 @@ The enrollment and certificate-upload handlers cap JSON request bodies at
 
 The enrollment listener should also be protected by an ingress or network
 edge rate limit, especially for invalid-token attempts. The current token
-claim is cross-process safe on the shared filesystem, but an in-process
-per-IP limiter would not be a reliable fleet-wide abuse control. Do not treat
-CORS as a rate limit or authentication mechanism.
+claim is cross-process safe on a shared filesystem with atomic rename, but an
+in-process per-IP limiter would not be a reliable fleet-wide abuse control. Do
+not treat CORS as a rate limit or authentication mechanism.
 
 ## Audit events and secrets
 
@@ -132,7 +133,7 @@ token before it can be redeemed.
 - Protect the listener with edge rate limiting and connection/request limits.
 - Store enrollment records on persistent storage with permissions restricted
   to the Iket service account.
-- In a multi-replica deployment, verify shared filesystem exclusive-create
+- In a multi-replica deployment, verify shared filesystem atomic rename
   semantics before enabling enrollment on more than one replica.
 - Issue a fresh token after an interrupted or uncertain redemption.
 - Rotate/revoke issued client certificates through the existing CA and
