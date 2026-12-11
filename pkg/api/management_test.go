@@ -793,7 +793,7 @@ func TestEnforceProposalVerificationRejectsDriftedPromotedProposal(t *testing.T)
 	}
 }
 
-func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.T) {
+func TestEnforceProposalVerificationRejectsUnavailableShadowEvaluation(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get working directory: %v", err)
@@ -872,37 +872,28 @@ func TestPromotedProposalCannotAdvanceShadowVerificationWithoutRuntimeTelemetry(
 	if err := os.Chdir(tempDir); err != nil {
 		t.Fatalf("failed to chdir temp dir: %v", err)
 	}
-	defer func() {
-		_ = os.Chdir(wd)
-	}()
+	defer func() { _ = os.Chdir(wd) }()
 
 	baseCfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 		Security: config.SecurityConfig{
 			MutationPolicy: config.MutationPolicy{
 				Enabled: true,
-				RequireVerificationForPromotedHighImpactProposals:           true,
-				RequireShadowEvaluationForPromotedHighImpactProposals:       true,
+				RequireVerificationForPromotedHighImpactProposals: true,
+				RequireShadowEvaluationForPromotedHighImpactProposals: true,
 				MinShadowHealthyVerificationsForPromotedHighImpactProposals: 2,
 			},
 		},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "identity",
-				Host: "http://identity:8080",
-				Routes: []config.RouterConfig{{
-					Path:                  "/auth/{rest:.*}",
-					Methods:               []string{"GET"},
-					ShadowTrafficPercent:  10,
-					ShadowMinRequests:     1,
-					ShadowMaxLatencyDelta: "50ms",
-					Backends: []config.Backend{{
-						URLPattern: "/api/{rest:.*}",
-					}},
-				}},
+		Services: []config.ServiceConfig{{Version: 1, Services: []config.Service{{
+			Name: "identity",
+			Host: "http://identity:8080",
+			Routes: []config.RouterConfig{{
+				Path: "/auth/{rest:.*}", Methods: []string{"GET"},
+				ShadowTrafficPercent: 10, ShadowMinRequests: 1,
+				ShadowMaxLatencyDelta: "50ms",
+				Backends: []config.Backend{{URLPattern: "/api/{rest:.*}"}},
 			}},
-		}},
+		}}}},
 	}
 	gw, err := newRuntimeManagementTestGatewayWithError(baseCfg, logging.NewLogger(false))
 	if err != nil {
@@ -943,7 +934,6 @@ func TestPromotedProposalCannotAdvanceShadowVerificationWithoutRuntimeTelemetry(
 	if err := api.enforceProposalVerification(record); err == nil || !strings.Contains(err.Error(), "shadow evaluation") {
 		t.Fatalf("expected subsequent verification to remain blocked without telemetry, got %v", err)
 	}
-
 	record, err = loadConfigProposal(promotedID)
 	if err != nil {
 		t.Fatalf("failed to reload proposal after second verification: %v", err)
@@ -5717,7 +5707,7 @@ func TestGetPluginStatusSupportsDiagnosticsOnlyPlugins(t *testing.T) {
 			"status":        "degraded",
 			"warning_codes": []string{"export_backlog"},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("failed to register diagnostics-only plugin: %v", err)
 	}
 	api := NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
@@ -5903,13 +5893,13 @@ func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementA
 	if err := registry.Register(apiKeyPlugin); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
-	if err := registry.Register(&managementDiagnosticsOnlyPlugin{
+	if err := registry.Register(asManagementTestPhasePlugin(&managementDiagnosticsOnlyPlugin{
 		name: "diagnostics-only",
 		diagnostics: map[string]interface{}{
 			"status":        "degraded",
 			"warning_codes": []string{"export_backlog"},
 		},
-	}); err != nil {
+	})); err != nil {
 		t.Fatalf("failed to register diagnostics-only plugin: %v", err)
 	}
 	return NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
@@ -5923,7 +5913,7 @@ func newStatefulPluginManagementAPI(t *testing.T, cfg *config.Config) (*Manageme
 	if err := statefulPlugin.Initialize(pluginCfg); err != nil {
 		t.Fatalf("failed to initialize stateful plugin: %v", err)
 	}
-	if err := registry.Register(statefulPlugin); err != nil {
+	if err := registry.Register(asManagementTestPhasePlugin(statefulPlugin)); err != nil {
 		t.Fatalf("failed to register stateful plugin: %v", err)
 	}
 	return NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry), statefulPlugin
