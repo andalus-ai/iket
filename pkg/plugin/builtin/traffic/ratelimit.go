@@ -3,8 +3,8 @@ package traffic
 import (
 	"fmt"
 	"net/http"
-	"sync"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
