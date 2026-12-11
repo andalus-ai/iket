@@ -5849,6 +5849,12 @@ type managementStatefulPlugin struct {
 	initializeCalls int
 }
 
+func (p *managementStatefulPlugin) Phase() engine.Phase { return engine.PhaseAuth }
+func (p *managementStatefulPlugin) Priority() int { return 0 }
+func (p *managementStatefulPlugin) Execute(*engine.ExecutionContext) error { return nil }
+func (p *managementStatefulPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
+func (p *managementStatefulPlugin) Timeout() time.Duration { return time.Second }
+
 func (p *managementStatefulPlugin) Name() string {
 	return p.name
 }
