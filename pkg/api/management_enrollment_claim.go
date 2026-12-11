@@ -39,6 +39,11 @@ func claimEnrollmentTokenAt(dir string, record enrollmentTokenRecord, secret str
 
 	activePath := filepath.Join(dir, record.ID+".json")
 	usedPath := filepath.Join(dir, record.ID+".used.json")
+	if _, err := os.Stat(usedPath); err == nil {
+		return errEnrollmentTokenAlreadyUsed
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect consumed enrollment token: %w", err)
+	}
 	if err := os.Rename(activePath, usedPath); err != nil {
 		if _, statErr := os.Stat(usedPath); statErr == nil {
 			return errEnrollmentTokenAlreadyUsed
