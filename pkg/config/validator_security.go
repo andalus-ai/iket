@@ -1,9 +1,5 @@
 package config
 
-import (
-
-)
-
 // SecurityConfigRule validates security configuration
 type SecurityConfigRule struct{}
 
