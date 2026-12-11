@@ -19,6 +19,7 @@ import (
 	"github.com/bhangun/iket/pkg/core/authcontext"
 	"github.com/bhangun/iket/pkg/core/credentials"
 	coreerrors "github.com/bhangun/iket/pkg/core/errors"
+	gatewaypkg "github.com/bhangun/iket/pkg/core/gateway"
 	gatewayruntime "github.com/bhangun/iket/pkg/core/runtime"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/plugin"
@@ -791,7 +792,7 @@ func TestEnforceProposalVerificationRejectsDriftedPromotedProposal(t *testing.T)
 	}
 }
 
-func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.T) {
+func TestEnforceProposalVerificationRejectsUnavailableShadowEvaluation(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get working directory: %v", err)
@@ -836,10 +837,6 @@ func TestEnforceProposalVerificationRejectsUnhealthyShadowEvaluation(t *testing.
 		t.Fatalf("failed to create gateway: %v", err)
 	}
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-
-	route := baseCfg.GetAllRoutesFromServices(logging.NewLogger(false))[0]
-	backend := route.Backends[0]
-	destination := strings.TrimSpace(route.ServiceHost)
 
 	sourceID, err := saveConfigProposal("services_replace", "replace", "deploy-bot", "staging", "", "", nil, nil, nil, 0, nil, 0, 0, "", false, "", "", "rollout", "stage approved", "CHG-1", time.Time{}, 1, map[string]interface{}{"action": "replace"}, baseCfg)
 	if err != nil {
@@ -5867,7 +5864,7 @@ func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementA
 	if err := registry.Register(apiKeyPlugin); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
-	if err := registry.Register(&managementDiagnosticsOnlyPlugin{
+	if err := registry.Register(asManagementTestPhasePlugin(&managementDiagnosticsOnlyPlugin{
 		name: "diagnostics-only",
 		diagnostics: map[string]interface{}{
 			"status":        "degraded",
