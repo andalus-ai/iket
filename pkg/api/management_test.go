@@ -274,12 +274,6 @@ func (p *failingAPIKeyPlugin) Execute(*engine.ExecutionContext) error { return n
 func (p *failingAPIKeyPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
 func (p *failingAPIKeyPlugin) Timeout() time.Duration { return time.Second }
 
-func (p *failingAPIKeyPlugin) Phase() engine.Phase { return engine.PhaseAuth }
-func (p *failingAPIKeyPlugin) Priority() int { return 0 }
-func (p *failingAPIKeyPlugin) Execute(*engine.ExecutionContext) error { return nil }
-func (p *failingAPIKeyPlugin) OnFailure() engine.FailureMode { return engine.FailureModeFailOpen }
-func (p *failingAPIKeyPlugin) Timeout() time.Duration { return time.Second }
-
 func (p *failingAPIKeyPlugin) Name() string {
 	return "apikey"
 }
@@ -300,7 +294,7 @@ func newFailingAPIKeyManagementAPI(t *testing.T, cfg *config.Config) *Management
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
 		t.Fatalf("failed to initialize api key plugin: %v", err)
 	}
-	if err := registry.Register(&managementAPIKeyPhasePlugin{APIKeyPlugin: apiKeyPlugin}); err != nil {
+	if err := registry.Register(apiKeyPlugin); err != nil {
 		t.Fatalf("failed to register api key plugin: %v", err)
 	}
 	return NewManagementAPI(mustTestGateway(t, cfg), logging.NewLogger(false), registry)
