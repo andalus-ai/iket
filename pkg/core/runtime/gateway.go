@@ -212,6 +212,9 @@ func (g *Gateway) applyConfig(compiled *compiler.CompiledConfig) {
 
 // GetConfig retrieves the current active configuration as a *config.Config
 func (g *Gateway) GetConfig() *config.Config {
+	if g == nil || g.configManager == nil {
+		return nil
+	}
 	snapshot := g.configManager.Current()
 	if snapshot == nil {
 		return nil
