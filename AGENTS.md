@@ -1,175 +1,86 @@
-# Agents in Iket API Gateway
+# Iket Engineering Guide
 
-## Overview
+This file provides repository-wide guidance for human contributors and coding agents. Follow existing package boundaries and public contracts before introducing abstractions. Prefer small, cohesive, reusable components over large files, broad managers, or feature-specific duplication.
 
-In the context of the Iket API Gateway, "agents" refer to specialized components or plugins that perform specific functions within the gateway's architecture. These agents operate as part of the plugin system and are responsible for handling various aspects of API gateway functionality such as authentication, rate limiting, traffic management, and more.
+## Project boundaries
 
-## Types of Agents
+- Iket is an independent Go API gateway. Keep gateway functionality self-contained and integrate with external systems through documented protocols and narrow interfaces.
+- Do not introduce a runtime dependency on Andalus, Wayang, or another product-specific platform. Optional integrations must remain optional and must not leak into the gateway core.
+- Preserve separation between configuration, compilation, runtime execution, gateway request handling, plugins, management APIs, and CLI concerns.
+- Keep security-sensitive behavior explicit, testable, and fail-safe. Never log or emit credentials, authorization headers, private keys, request bodies, raw client identifiers, or other secrets.
 
-### 1. Authentication Agents
+## Avoid god files, god types, and god functions
 
-Authentication agents handle various authentication mechanisms for securing API endpoints. These agents validate credentials and tokens before allowing requests to proceed through the gateway.
+Do not create or expand files that accumulate unrelated responsibilities. A file should have one clear reason to change and should group closely related behavior.
 
-#### JWT Authentication Agent
-- Validates JSON Web Tokens (JWT) using HS256/RS256 algorithms
-- Extracts tokens from headers, query parameters, or cookies
-- Verifies claims, issuer, and audience
-- Caches validated tokens for improved performance
+Use these as review signals, not mechanical limits:
 
-#### Basic Auth Agent
-- Handles username/password authentication
-- Validates credentials against configured user lists
-- Supports secure credential storage and comparison
+- Around 400–600 lines: review whether the file contains multiple responsibilities and should be split.
+- Above 800 lines: treat as a likely modularity problem; provide a clear justification if it remains cohesive.
+- Functions above roughly 50 lines, types with many unrelated fields, and files with dozens of unrelated functions deserve explicit review.
+- A file can be a god file even when it is short if it owns too many responsibilities or coordinates unrelated subsystems.
 
-#### Client Credential Agent
-- Manages OAuth2-style client ID/secret authentication
-- Validates client credentials against registered clients
-- Supports confidential and public client types
+When a file grows, split by cohesive responsibility or feature boundary, not arbitrary line ranges. Examples:
 
-### 2. Traffic Management Agents
+- CLI command families should live in focused files (for example, certificate, route, client, backup, proposal, and notification commands), with shared parsing/output helpers kept small and reusable.
+- Management API handlers, request/response models, validation, authorization, persistence, and domain workflows should be separated where they have distinct responsibilities. Keep route registration and dependency wiring thin.
+- Configuration validation should be organized by domain (security, routes, services, storage, notifications, policies, and so on), with shared validation primitives in focused helper files.
+- BFF orchestration should delegate dependency planning, step execution, retry/fallback policy, response assembly, and template evaluation to cohesive units.
+- Tests should be split by feature or behavior (for example, `management_proposals_test.go`, `management_clients_test.go`, `management_telemetry_test.go`) rather than appended indefinitely to one package-wide test file.
 
-Traffic management agents control the flow of requests through the gateway to ensure optimal performance and prevent abuse.
+Do not respond to a god file by creating a god package, a giant utility file, or a generic manager that merely relocates the complexity.
 
-#### Rate Limiting Agent
-- Implements token bucket algorithm for rate limiting
-- Supports multiple strategies: per-IP, per-user, per-route, and global
-- Provides standard rate limit headers in responses
-- Includes automatic limiter cleanup and statistics
+## Modularity and reuse
 
-#### Circuit Breaker Agent
-- Implements three-state circuit (closed/open/half-open)
-- Tracks failures using sliding window mechanism
-- Configurable thresholds for opening and closing circuits
-- Provides statistics and manual reset capabilities
+- Give each package, file, type, and function a focused responsibility. Keep APIs small and name them after the domain concept they own.
+- Extract reusable behavior when at least two real call sites need the same capability, or when a cohesive capability has a clear independent lifecycle and contract. Avoid speculative frameworks and premature generic abstractions.
+- Prefer composition and small interfaces over deep inheritance-like structures, global registries, or large interfaces.
+- Define interfaces at the consumer boundary and keep implementations close to the behavior they implement. Do not create interfaces solely to wrap a single function without a meaningful seam.
+- Keep domain logic independent of HTTP handlers, CLI presentation, storage implementation details, and concrete infrastructure where practical.
+- Keep shared helpers domain-specific. Avoid dumping unrelated functions into packages or files named `common`, `utils`, or `helpers`.
+- Avoid duplicate business rules. If two features share a rule, extract a focused reusable policy/helper and test it independently.
+- Do not expose mutable internal state. Pass explicit dependencies, use immutable snapshots where appropriate, and document concurrency guarantees.
+- Keep package dependency direction clear; avoid import cycles and dependencies from lower-level core packages into API, CLI, or presentation layers.
 
-### 3. Security Agents
+## Change design
 
-Security agents enforce security policies and protect against various threats.
+Before implementing a feature or extending an existing one:
 
-#### OPA Policy Agent
-- Integrates with Open Policy Agent (OPA) for dynamic policy enforcement
-- Caches policy decisions for improved performance
-- Builds flexible inputs for policy evaluation
-- Incorporates user context from authentication agents
+1. Locate the existing owner of the behavior and read its callers, tests, interfaces, and documentation.
+2. Identify the responsibility boundary and the smallest cohesive change that fits it.
+3. Reuse an existing abstraction when its contract genuinely matches; do not add a parallel implementation.
+4. If a file is already oversized, split or create focused collaborators as part of the change rather than adding another unrelated section.
+5. Keep wiring at composition roots. Business logic should not discover dependencies through hidden globals or package initialization side effects.
+6. Preserve backward compatibility where required; make breaking contract changes explicit and update all callers and tests together.
 
-#### Request Validation Agent
-- Validates request payloads against predefined schemas
-- Ensures data integrity and prevents malformed requests
-- Supports various validation rules and custom validators
+Avoid:
+- God objects, god files, god packages, and giant switch statements that mix unrelated domains.
+- Functions that validate, authorize, persist, orchestrate, serialize, and write HTTP responses all at once.
+- Duplicated parsing, retry, policy, redaction, or error-handling logic.
+- Hidden side effects in constructors, package `init` functions, and global mutable variables.
+- Broad catch-all interfaces and abstractions with no demonstrated reuse.
+- Adding more responsibilities to already oversized files just because they are convenient to edit.
 
-### 4. Routing and Proxy Agents
+## Testing and quality
 
-These agents handle request routing and forwarding to backend services.
+- Add focused unit tests for new domain behavior and contract tests for externally observable behavior.
+- Keep tests near their package and split large test files by feature. Shared test fixtures should remain small and should not hide important setup or assertions.
+- Test failure paths, boundary conditions, concurrency where relevant, and security invariants—not only happy paths.
+- Ensure telemetry is best-effort and cannot change proxy request outcomes. Bound retained history and cardinality; emit only approved, low-risk dimensions.
+- Run formatting, focused package tests, and the full test suite when feasible. Report exactly what ran and whether it passed; never infer success from a successful build alone.
+- Do not weaken, skip, or delete tests merely to make CI pass. Update obsolete tests to the current contract and retain meaningful behavioral coverage.
 
-#### Upstream Proxy Agent
-- Implements reverse proxy functionality with connection pooling
-- Handles configurable retry mechanisms
-- Manages X-Forwarded-* headers for proper client identification
-- Supports path stripping and host preservation
+## Security and operational behavior
 
-#### Route Matching Agent
-- Matches incoming requests to configured routes
-- Supports wildcard and prefix routing patterns
-- Evaluates route priorities and conditions
-- Integrates with tag-based routing
+- Validate untrusted configuration and request data at clear boundaries.
+- Apply explicit timeouts and cancellation to network and background work.
+- Make failure modes visible and intentional (fail-closed for security decisions unless the documented policy explicitly says otherwise).
+- Redact secrets before logging, returning management responses, or recording telemetry.
+- Keep telemetry bounded, concurrency-safe, and free of request/credential payloads.
+- Ensure background goroutines have a lifecycle and shutdown path; avoid unbounded queues and unbounded in-memory state.
 
-## Agent Lifecycle
+## Documentation
 
-All agents in Iket follow a standardized lifecycle managed by the plugin system:
-
-1. **Initialization**: Agents are initialized with their configuration
-2. **Startup**: Agents perform any necessary startup procedures
-3. **Execution**: Agents process requests as part of the execution pipeline
-4. **Shutdown**: Agents clean up resources during gateway shutdown
-
-## Configuration
-
-Agents are configured through the main configuration file using the `plugins` section:
-
-```yaml
-plugins:
-  jwt:
-    enabled: true
-    secret: "your-secret-key"
-    issuer: "https://auth.example.com"
-    audience: "api.example.com"
-  
-  rate_limit:
-    enabled: true
-    requests_per_second: 100
-    burst: 200
-    strategy: "per_ip"
-  
-  circuit_breaker:
-    enabled: true
-    threshold: 5
-    half_open_timeout: 30
-```
-
-## Execution Phases
-
-Agents operate within specific phases of the request processing pipeline:
-
-- **Rewrite Phase**: URL and path manipulation
-- **Auth Phase**: Authentication and identity validation
-- **Policy Phase**: Authorization and policy enforcement
-- **Traffic Phase**: Rate limiting and circuit breaking
-- **Upstream Phase**: Proxying to backend services
-- **Response Phase**: Response transformation
-- **Log Phase**: Logging and metrics collection
-
-## Developing Custom Agents
-
-Custom agents can be developed by implementing the `Plugin` interface and registering with the plugin registry:
-
-```go
-type MyAgent struct {
-    // Agent configuration fields
-}
-
-func (a *MyAgent) Execute(ctx *ExecutionContext) error {
-    // Agent logic implementation
-    return nil
-}
-
-func (a *MyAgent) OnStart() error {
-    // Startup logic
-    return nil
-}
-
-func (a *MyAgent) OnShutdown() error {
-    // Cleanup logic
-    return nil
-}
-
-// Register the agent
-func init() {
-    registry.Register(&MyAgent{})
-}
-```
-
-## Best Practices
-
-- **Isolation**: Agents should be isolated and not depend on other agents' internal state
-- **Timeouts**: Implement proper timeouts to prevent hanging requests
-- **Error Handling**: Define clear failure modes (deny vs fail-open)
-- **Observability**: Include proper logging and metrics collection
-- **Resource Management**: Clean up resources during shutdown
-- **Security**: Validate all inputs and sanitize outputs
-
-## Monitoring and Observability
-
-Each agent contributes to the overall observability of the gateway:
-
-- **Metrics**: Request counts, error rates, and performance metrics
-- **Logs**: Structured logging for debugging and auditing
-- **Traces**: Distributed tracing with request ID propagation
-- **Health Checks**: Individual agent health status reporting
-
-## Security Considerations
-
-- Agents should validate all configuration parameters
-- Sensitive information should be handled securely
-- Agents should implement proper input sanitization
-- Authentication agents should use secure token handling
-- Communication with external services should use TLS where appropriate
+- Update relevant package docs, examples, and operational documentation when behavior or configuration changes.
+- Document public interfaces, security assumptions, lifecycle, concurrency, and failure semantics.
+- Keep this guide current when repository architecture or engineering conventions materially change.
