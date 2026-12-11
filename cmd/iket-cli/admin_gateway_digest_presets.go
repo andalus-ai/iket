@@ -9,7 +9,7 @@ import (
 )
 
 func registerGatewayDigestPresetCommands(gatewayCmd *cobra.Command) {
-	limitClassDigestAssertionPresetCmd := &cobra.Command{
+limitClassDigestAssertionPresetCmd := &cobra.Command{
 		Use:   "limit-class-digest-assertion-preset",
 		Short: "Inspect one resolved limiter digest assertion preset chain",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -419,6 +419,4 @@ func registerGatewayDigestPresetCommands(gatewayCmd *cobra.Command) {
 	limitClassDigestAssertionPresetExplainDiffCmd.Flags().StringVar(&gatewayLimitClassDigestAssertionPresetExplainDiffToName, "to-preset", "", "Second assertion preset name to explain")
 	limitClassDigestAssertionPresetExplainDiffCmd.Flags().StringVar(&gatewayLimitClassDigestAssertionPresetExplainDiffKind, "kind", "", "Assertion preset section to compare: rules or groups")
 	gatewayCmd.AddCommand(limitClassDigestAssertionPresetExplainDiffCmd)
-
-	gatewayCmd.AddCommand(&cobra.Command{
 }

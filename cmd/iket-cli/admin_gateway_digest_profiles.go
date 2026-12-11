@@ -9,7 +9,7 @@ import (
 )
 
 func registerGatewayDigestProfileCommands(gatewayCmd *cobra.Command) {
-	limitClassDigestProfileCmd := &cobra.Command{
+limitClassDigestProfileCmd := &cobra.Command{
 		Use:   "limit-class-digest-profile",
 		Short: "Inspect the resolved limiter digest receiver view for one notification webhook",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -302,5 +302,4 @@ func registerGatewayDigestProfileCommands(gatewayCmd *cobra.Command) {
 	limitClassDigestProfileExplainBundleDiffCmd.Flags().StringSliceVar(&gatewayLimitClassDigestProfileExplainBundleDiffBundles, "bundle", nil, "Named explain bundle to apply; repeat as needed")
 	limitClassDigestProfileExplainBundleDiffCmd.Flags().StringSliceVar(&gatewayLimitClassDigestProfileExplainBundleDiffFields, "field", nil, "Resolved digest receiver field to compare; repeat as needed")
 	gatewayCmd.AddCommand(limitClassDigestProfileExplainBundleDiffCmd)
-
 }

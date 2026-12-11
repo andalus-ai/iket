@@ -9,6 +9,7 @@ import (
 )
 
 func registerGatewayLimitCommands(gatewayCmd *cobra.Command) {
+gatewayCmd.AddCommand(&cobra.Command{
 		Use:   "limit-hits",
 		Short: "Get route rate/concurrency limiter hit counters by type and route",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -368,6 +369,4 @@ func registerGatewayLimitCommands(gatewayCmd *cobra.Command) {
 	})
 	adminSubcommand(gatewayCmd, "notify-limit-alerts").Flags().StringVar(&gatewayLimitAlertsWindow, "window", "5m", "Recent window to evaluate, such as 5m or 1h")
 	adminSubcommand(gatewayCmd, "notify-limit-alerts").Flags().IntVar(&gatewayLimitAlertsMinCount, "min-count", 3, "Minimum limiter hits in the window before a route/type becomes an alert")
-
-	gatewayCmd.AddCommand(&cobra.Command{
 }
