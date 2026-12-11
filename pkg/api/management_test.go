@@ -4820,7 +4820,7 @@ func TestEnrollmentEndpointsReturnManagedErrorWhenConfigUnavailable(t *testing.T
 	}()
 
 	api := &ManagementAPI{
-		gateway: &gatewaypkg.Gateway{},
+		gateway: &gatewayruntime.Gateway{},
 		logger:  logging.NewLogger(false),
 	}
 	tokenRecord := enrollmentTokenRecord{
@@ -5710,7 +5710,7 @@ func TestGetPluginStatusSupportsDiagnosticsOnlyPlugins(t *testing.T) {
 			},
 		},
 	}
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	if err := registry.Register(&managementDiagnosticsOnlyPlugin{
 		name: "diagnostics-only",
 		diagnostics: map[string]interface{}{
@@ -5888,7 +5888,7 @@ func (p *managementDiagnosticsOnlyPlugin) Diagnostics() map[string]interface{} {
 
 func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &apikeyplugin.APIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
@@ -5911,7 +5911,7 @@ func newPluginFilterManagementAPI(t *testing.T, cfg *config.Config) *ManagementA
 
 func newStatefulPluginManagementAPI(t *testing.T, cfg *config.Config) (*ManagementAPI, *managementStatefulPlugin) {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	statefulPlugin := &managementStatefulPlugin{name: "stateful"}
 	pluginCfg, _ := cfg.GetPluginConfig("stateful")
 	if err := statefulPlugin.Initialize(pluginCfg); err != nil {
@@ -5943,7 +5943,7 @@ func pluginMutationPolicyTestConfig() *config.Config {
 
 func newAPIKeyManagementAPI(t *testing.T, cfg *config.Config, options ...ManagementAPIOption) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &apikeyplugin.APIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
@@ -6063,7 +6063,7 @@ func (p *failingAPIKeyPlugin) Initialize(map[string]interface{}) error {
 
 func newFailingAPIKeyManagementAPI(t *testing.T, cfg *config.Config) *ManagementAPI {
 	t.Helper()
-	registry := plugin.NewRegistry()
+	registry := plugin.NewRegistry(logging.NewLogger(false))
 	apiKeyPlugin := &failingAPIKeyPlugin{}
 	pluginCfg, _ := cfg.GetPluginConfig("apikey")
 	if err := apiKeyPlugin.Initialize(pluginCfg); err != nil {
