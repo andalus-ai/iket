@@ -8,8 +8,8 @@ import (
 const maxRetryResponseBufferBytes = 1 << 20
 
 // retryResponseWriter buffers a response only while it remains below the retry
-// threshold. Once the threshold is crossed it commits and streams the response,
-// preventing an unbounded in-memory buffer and disabling further retries.
+// threshold. Once the threshold is crossed or the response is flushed, it
+// commits and streams the response, preventing unbounded memory use.
 type retryResponseWriter struct {
 	destination http.ResponseWriter
 	header      http.Header
@@ -49,6 +49,18 @@ func (w *retryResponseWriter) Write(body []byte) (int, error) {
 		return 0, err
 	}
 	return w.destination.Write(body)
+}
+
+// Flush commits the response because a flushed response can no longer be
+// safely retried without duplicating bytes already observed by the client.
+func (w *retryResponseWriter) Flush() {
+	w.overflow = true
+	if err := w.commit(); err != nil {
+		return
+	}
+	if flusher, ok := w.destination.(http.Flusher); ok {
+		flusher.Flush()
+	}
 }
 
 func (w *retryResponseWriter) responseStatus() int {
