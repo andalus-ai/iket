@@ -80,3 +80,28 @@ func containsString(value, part string) bool {
 	}
 	return false
 }
+
+func TestGatewayBackendTelemetryReadsPhaseRuntimeRecorder(t *testing.T) {
+	gateway := newRuntimeManagementTestGateway(t, &config.Config{Server: config.ServerConfig{Port: 8080}})
+	now := time.Date(2026, 12, 12, 1, 0, 0, 0, time.UTC)
+	if err := gateway.RecordTelemetryEvent(telemetry.Event{
+		At: now, Kind: telemetry.KindBackend, Service: "inventory",
+		Route: "route-items", Outcome: "failure", Reason: "upstream_status",
+		StatusCode: http.StatusBadGateway, Duration: 25 * time.Millisecond,
+	}); err != nil {
+		t.Fatalf("record backend event: %v", err)
+	}
+	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
+	rec := httptest.NewRecorder()
+	api.getGatewayBackendTelemetry(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var got telemetry.BackendSummary
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 1 || len(got.Routes) != 1 || got.Routes[0].Service != "inventory" || got.Routes[0].Failures != 1 {
+		t.Fatalf("unexpected runtime backend summary: %+v", got)
+	}
+}
