@@ -130,8 +130,6 @@ func initGatewayAdminCmds(rootCmd *cobra.Command) {
 	registerGatewayPolicyCommands(gatewayCmd)
 }
 
-
-
 func initProposalCmd(rootCmd *cobra.Command) {
 	var (
 		proposalReviewer            string
@@ -185,10 +183,6 @@ func initProposalCmd(rootCmd *cobra.Command) {
 	})
 
 	addProposalDetailReadCommands(proposalCmd)
-
-
-
-
 
 	addProposalMutationCommands(proposalCmd, proposalMutationOptions{
 		reviewer: &proposalReviewer,
