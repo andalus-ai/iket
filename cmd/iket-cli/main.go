@@ -265,10 +265,6 @@ func main() {
 	}
 }
 
-
-
-
-
 func initRouteCmd(rootCmd *cobra.Command) {
 	routeCmd := &cobra.Command{
 		Use:   "route",
