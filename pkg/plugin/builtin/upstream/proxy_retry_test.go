@@ -1,10 +1,10 @@
 package upstream
 
 import (
-	"errors"
-	"bytes"
 	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
