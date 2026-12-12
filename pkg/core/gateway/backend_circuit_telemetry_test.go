@@ -55,11 +55,17 @@ func TestBackendCircuitTransitionsEmitClosedOpenHalfOpenClosed(t *testing.T) {
 	now := time.Now().UTC()
 
 	gw.recordBackendFailureWithStatus(route, backend, destination, http.StatusBadGateway, context.DeadlineExceeded, now)
+	key := gw.backendStateKey(route, backend, destination)
+	gw.backendStateMu.Lock()
+	state := gw.backendState[key]
+	state.UnhealthyUntil = now.Add(-time.Second)
+	gw.backendState[key] = state
+	gw.backendStateMu.Unlock()
 	_, selectedDestination := gw.selectRouteBackend(route, "client")
 	if selectedDestination != destination {
 		t.Fatalf("expected half-open reservation, got %q", selectedDestination)
 	}
-	gw.recordBackendSuccessWithStatus(route, backend, destination, http.StatusOK, 10*time.Millisecond, now.Add(time.Minute))
+	gw.recordBackendSuccessWithStatus(route, backend, destination, http.StatusOK, 10*time.Millisecond, time.Now().UTC())
 
 	reasons := circuitTransitionReasons(gw.BackendTelemetrySnapshot(time.Time{}).Events)
 	want := []string{"closed_to_open", "open_to_half_open", "half_open_to_closed"}
