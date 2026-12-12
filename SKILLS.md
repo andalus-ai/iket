@@ -193,3 +193,13 @@ go test ./...
 - Assert request/rate-limit/policy summaries against retained-event semantics and test the since filter.
 - Keep detailed legacy limiter aggregations and shadow report/evaluation tests at the explicit HTTP 501 capability boundary until real runtime producers exist.
 - For incident/snooze lifecycle tests that exercise management state transitions only, seed management incident state directly; do not instantiate the retired proxy gateway to manufacture limiter events.
+
+
+### Protocol upgrade and streaming checks
+
+When changing response-writer wrappers or reverse-proxy request sanitization:
+- preserve optional HTTP interfaces used by net/http, especially Flusher and Hijacker
+- retain the Upgrade protocol token until httputil.ReverseProxy has detected the upgrade
+- ensure the buffered handshake is committed before hijacking the connection
+- verify the complete gateway path with an end-to-end WebSocket echo test
+- ensure flushing commits buffered bytes and permanently disables retries for that response
