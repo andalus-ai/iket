@@ -39,6 +39,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 			return fmt.Errorf("prepare upstream retry request: %w", err)
 		}
 		recorder := httptest.NewRecorder()
+		lastErr = nil
 		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
 			lastErr = proxyErr
 			http.Error(rw, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
