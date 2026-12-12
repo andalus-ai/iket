@@ -103,6 +103,12 @@ func TestProxyDoesNotRetryReplayablePost(t *testing.T) {
 	plugin := newRetryTestPlugin(t, 3)
 	exec := engine.NewExecutionContext(context.Background(), "retry-post", "", "route-retry")
 	request := httptest.NewRequest(http.MethodPost, "/resource", strings.NewReader("replayable payload"))
+	// httptest.NewRequest models an inbound server request and intentionally
+	// does not populate GetBody. Supply the explicit replay contract here so
+	// this test proves the method guard, not the one-shot-body guard.
+	request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("replayable payload")), nil
+	}
 	if request.GetBody == nil {
 		t.Fatal("test requires a replayable request body")
 	}
