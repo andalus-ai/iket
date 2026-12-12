@@ -156,6 +156,23 @@ Checklist:
 - For telemetry tests, record `telemetry.Event` values through the runtime gateway and assert bounded-history semantics; never fabricate empty-success or healthy outcomes.
 - Update `docs/architecture/management-runtime-contract.md` when a capability becomes available or its failure semantics change.
 
+## Skill: Upstream Proxy and Retry Work
+
+Use this when touching:
+- `pkg/plugin/builtin/upstream/proxy*.go`
+- upstream transport settings
+- retry policy or response forwarding
+
+Checklist:
+- retry only idempotent HTTP methods; a replayable body does not make POST or PATCH safe to repeat
+- never replay a request body unless `GetBody` is available
+- cap retry attempts and keep backoff cancellation-aware
+- bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
+- preserve upstream status, headers, and complete response body when retrying is disabled or exhausted
+- test transport errors, retryable statuses, non-idempotent methods, one-shot bodies, oversized responses, and cancellation
+- keep retry decisions local to the proxy hot path; no database or control-plane calls
+- document behavior and limits in `docs/architecture/upstream-retry-contract.md`
+
 ## Validation Defaults
 
 Usually enough while iterating:
