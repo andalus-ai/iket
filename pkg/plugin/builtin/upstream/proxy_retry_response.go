@@ -1,7 +1,10 @@
 package upstream
 
 import (
+	"bufio"
 	"bytes"
+	"fmt"
+	"net"
 	"net/http"
 )
 
@@ -61,6 +64,20 @@ func (w *retryResponseWriter) Flush() {
 	if flusher, ok := w.destination.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+// Hijack preserves HTTP protocol upgrades (for example WebSocket) when the
+// underlying server response writer supports connection hijacking. The
+// buffered handshake is committed before ownership of the connection transfers.
+func (w *retryResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := w.destination.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("underlying response writer does not support hijacking")
+	}
+	if err := w.commit(); err != nil {
+		return nil, nil, fmt.Errorf("commit response before hijack: %w", err)
+	}
+	return hijacker.Hijack()
 }
 
 func (w *retryResponseWriter) responseStatus() int {
