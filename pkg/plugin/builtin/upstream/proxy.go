@@ -220,67 +220,9 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	return nil
 }
 
-// proxyRequest performs the actual proxying
+// proxyRequest delegates attempt isolation and response commitment to the retry helper.
 func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.ResponseWriter, r *http.Request, upstream *url.URL) error {
-	// Create reverse proxy
-	proxy := p.createReverseProxy(upstream, ctx.RequestID)
-
-	// Prepare request
-	p.prepareRequest(r, upstream)
-
-	// Set up error handling
-	var lastErr error
-	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		lastErr = err
-		p.logger.Error("Proxy error",
-			err,
-			logging.String("upstream", upstream.String()),
-			logging.String("path", r.URL.Path),
-		)
-	}
-
-	// Attempt proxy with retries
-	for attempt := 0; attempt <= p.maxRetries; attempt++ {
-		if attempt > 0 {
-			p.logger.Debug("Retrying request",
-				logging.Int("attempt", attempt),
-				logging.String("upstream", upstream.String()),
-			)
-		}
-
-		// Create a response recorder to capture the response
-		recorder := &responseRecorder{
-			ResponseWriter: w,
-			statusCode:     0,
-		}
-
-		// Proxy the request
-		proxy.ServeHTTP(recorder, r)
-
-		// Check if retry is needed
-		if !p.shouldRetry(recorder.statusCode, attempt) {
-			// Store final status code
-			ctx.SetState("upstream_status", recorder.statusCode)
-
-			// Track circuit breaker if available
-			if recorder.statusCode >= 500 {
-				p.recordUpstreamFailure(ctx)
-			} else {
-				p.recordUpstreamSuccess(ctx)
-			}
-
-			return lastErr
-		}
-
-		// Wait before retry (exponential backoff)
-		if attempt < p.maxRetries {
-			backoff := time.Duration(1<<uint(attempt)) * 100 * time.Millisecond
-			time.Sleep(backoff)
-		}
-	}
-
-	// All retries exhausted
-	return fmt.Errorf("all retry attempts exhausted: %w", lastErr)
+	return p.executeProxyAttempts(ctx, w, r, upstream)
 }
 
 // createReverseProxy creates a configured reverse proxy
