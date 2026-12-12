@@ -107,3 +107,18 @@ func TestHealthRegistryRejectsInvalidPolicyAndIdentity(t *testing.T) {
 	if _, _, err := registry.Acquire(" ", HealthPolicy{}); err == nil { t.Fatal("Acquire() accepted empty backend ID") }
 	if _, _, err := registry.Acquire("backend-a", HealthPolicy{FailureThreshold: -1}); err != ErrInvalidHealthPolicy { t.Fatalf("Acquire() error = %v, want ErrInvalidHealthPolicy", err) }
 }
+
+func TestHealthRegistryIgnoresLateSuccessAfterHalfOpenFailure(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
+	registry := NewHealthRegistry(clock)
+	policy := HealthPolicy{FailureThreshold: 1, Cooldown: time.Minute, HalfOpenMaxRequests: 2}
+	if _, err := registry.RecordFailure("backend-a", policy); err != nil { t.Fatal(err) }
+	clock.Advance(time.Minute)
+	for i := 0; i < 2; i++ {
+		if ok, _, err := registry.Acquire("backend-a", policy); err != nil || !ok { t.Fatalf("Acquire() = %v, %v", ok, err) }
+	}
+	if _, err := registry.RecordFailure("backend-a", policy); err != nil { t.Fatal(err) }
+	state, err := registry.RecordSuccess("backend-a", policy)
+	if err != nil { t.Fatal(err) }
+	if state.Circuit != "open" { t.Fatalf("late success changed circuit to %q; want open", state.Circuit) }
+}
