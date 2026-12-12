@@ -380,24 +380,6 @@ func (p *UpstreamProxyPlugin) initializeTransport() {
 	}
 }
 
-// responseRecorder captures the response status code
-type responseRecorder struct {
-	http.ResponseWriter
-	statusCode int
-}
-
-func (r *responseRecorder) WriteHeader(code int) {
-	r.statusCode = code
-	r.ResponseWriter.WriteHeader(code)
-}
-
-func (r *responseRecorder) Write(b []byte) (int, error) {
-	if r.statusCode == 0 {
-		r.statusCode = http.StatusOK
-	}
-	return r.ResponseWriter.Write(b)
-}
-
 // Health check
 func (p *UpstreamProxyPlugin) Health() error {
 	if !p.enabled {
