@@ -92,9 +92,8 @@ func cloneURL(source *url.URL) *url.URL {
 }
 
 func copyResponse(destination http.ResponseWriter, source *httptest.ResponseRecorder) {
-	for key := range destination.Header() {
-		destination.Header().Del(key)
-	}
+	// Preserve headers already set by gateway middleware; replace only headers
+	// supplied by the selected upstream response.
 	for key, values := range source.Header() {
 		destination.Header()[key] = append([]string(nil), values...)
 	}
