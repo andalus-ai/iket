@@ -11,7 +11,9 @@ import (
 )
 
 func TestManagementSecurityMiddlewareInstallsVerifiedActor(t *testing.T) {
-	api := &ManagementAPI{}
+	api := &ManagementAPI{managementPolicies: map[string]string{
+		managementPolicyKey(http.MethodPut, "/api/v1/gateway/config"): managementRoleAdmin,
+	}}
 	api.SetSecurityConfig(config.SecurityConfig{
 		EnableBasicAuth: true,
 		BasicAuthUsers: map[string]string{"alice": "correct-secret"},
