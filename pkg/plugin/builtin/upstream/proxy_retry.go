@@ -38,7 +38,6 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	}
 
 	proxy := p.createReverseProxy(upstream, ctx.RequestID)
-	var lastErr error
 	maxAttempts := retries + 1
 	if request.Body != nil && request.Body != http.NoBody && request.GetBody == nil {
 		// Incoming server request bodies are normally one-shot. Never replay
