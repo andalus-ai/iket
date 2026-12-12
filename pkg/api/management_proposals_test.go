@@ -1919,6 +1919,13 @@ func TestApplyReadyProposalQueueAppliesOnlyReadyCandidates(t *testing.T) {
 				Enabled: true,
 			},
 		},
+		Services: []config.ServiceConfig{{
+			Version: 1,
+			Services: []config.Service{{
+				Name: "proposal-test",
+				Host: "http://127.0.0.1",
+			}},
+		}},
 	}
 	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
 	if err != nil {
