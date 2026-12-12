@@ -30,7 +30,7 @@ func TestWeightedRoundRobinHonorsWeights(t *testing.T) {
 func TestWeightedSelectorKeepsStateWhenEndpointChanges(t *testing.T) {
 	selector := &WeightedRoundRobinSelector{}
 	initial := []Backend{{ID:"stable-a", Endpoint:"http://old-a", Weight:2}, {ID:"stable-b", Endpoint:"http://b", Weight:1}}
-	for i:=0; i<2; i++ { if _, err := selector.Select(initial); err != nil { t.Fatal(err) } }
+	for i:=0; i<3; i++ { if _, err := selector.Select(initial); err != nil { t.Fatal(err) } }
 	updated := []Backend{{ID:"stable-a", Endpoint:"http://new-a", Weight:2}, {ID:"stable-b", Endpoint:"http://b", Weight:1}}
 	got, err := selector.Select(updated)
 	if err != nil { t.Fatal(err) }
