@@ -14,6 +14,7 @@ import (
 // ManagementAPI provides REST endpoints for gateway management.
 type ManagementAPI struct {
 	gateway  *runtime.Gateway
+	backendTelemetry BackendTelemetryProvider
 	logger   *logging.Logger
 	registry *plugin.Registry
 	security *config.SecurityConfig
@@ -46,6 +47,7 @@ type ManagementAPI struct {
 func NewManagementAPI(gateway *runtime.Gateway, logger *logging.Logger, registry *plugin.Registry) *ManagementAPI {
 	api := &ManagementAPI{
 		gateway:                   gateway,
+		backendTelemetry:          gateway,
 		logger:                    logger,
 		registry:                  registry,
 		upgrader:                  websocket.Upgrader{},
