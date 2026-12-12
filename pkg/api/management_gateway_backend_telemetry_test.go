@@ -1,0 +1,81 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/bhangun/iket/pkg/core/telemetry"
+	"github.com/bhangun/iket/pkg/logging"
+)
+
+type stubBackendTelemetryProvider struct {
+	since time.Time
+	summary telemetry.BackendSummary
+}
+
+func (p *stubBackendTelemetryProvider) BackendTelemetry(since time.Time) telemetry.BackendSummary {
+	p.since = since
+	return p.summary
+}
+
+func TestGatewayBackendTelemetryUsesProviderAndSinceFilter(t *testing.T) {
+	gateway := newRuntimeManagementTestGateway(t, nil)
+	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
+	since := time.Date(2026, 12, 11, 10, 30, 0, 0, time.UTC)
+	provider := &stubBackendTelemetryProvider{
+		summary: telemetry.BackendSummary{Total: 2, Outcomes: []telemetry.CountByDimension{{Value: "success", Count: 2}}},
+	}
+	api.SetBackendTelemetryProvider(provider)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/?since="+since.Format(time.RFC3339Nano), nil)
+	api.getGatewayBackendTelemetry(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !provider.since.Equal(since) {
+		t.Fatalf("provider received since %s, want %s", provider.since, since)
+	}
+	if got := rec.Body.String(); got == "" || !containsBackendSummary(got) {
+		t.Fatalf("response does not contain backend summary: %s", got)
+	}
+}
+
+func TestGatewayBackendTelemetryUnavailableWithoutProvider(t *testing.T) {
+	gateway := newRuntimeManagementTestGateway(t, nil)
+	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
+	api.SetBackendTelemetryProvider(nil)
+
+	rec := httptest.NewRecorder()
+	api.getGatewayBackendTelemetry(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("expected 501, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGatewayBackendTelemetryRejectsInvalidSince(t *testing.T) {
+	gateway := newRuntimeManagementTestGateway(t, nil)
+	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
+	rec := httptest.NewRecorder()
+	api.getGatewayBackendTelemetry(rec, httptest.NewRequest(http.MethodGet, "/?since=invalid", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func containsBackendSummary(body string) bool {
+	return len(body) > 0 && body[0] == '{' &&
+		// The aggregate schema is deliberately small; raw events are not returned.
+		containsString(body, "\"total\":2")
+}
+
+func containsString(value, part string) bool {
+	for i := 0; i+len(part) <= len(value); i++ {
+		if value[i:i+len(part)] == part {
+			return true
+		}
+	}
+	return false
+}
