@@ -12,6 +12,7 @@ type HealthPermit struct {
 	backendID  string
 	generation uint64
 	halfOpen   bool
+	policy     HealthPolicy
 	once       sync.Once
 	state      HealthState
 	err        error
@@ -46,26 +47,27 @@ func (r *HealthRegistry) AcquirePermit(backendID string, policy HealthPolicy) (*
 		backendID: id,
 		generation: entry.generation,
 		halfOpen: halfOpen,
+		policy: normalized,
 	}
 	return permit, snapshotHealth(id, entry, now), nil
 }
 
 // Success records a successful outcome. A stale result from an older circuit
 // generation is ignored and cannot close a circuit opened by a newer failure.
-func (p *HealthPermit) Success(policy HealthPolicy) (HealthState, error) {
-	return p.finish(policy, permitSuccess)
+func (p *HealthPermit) Success() (HealthState, error) {
+	return p.finish(permitSuccess)
 }
 
 // Failure records a failed outcome. A half-open failure immediately reopens
 // the circuit; closed circuits open after FailureThreshold failures.
-func (p *HealthPermit) Failure(policy HealthPolicy) (HealthState, error) {
-	return p.finish(policy, permitFailure)
+func (p *HealthPermit) Failure() (HealthState, error) {
+	return p.finish(permitFailure)
 }
 
 // Release returns a half-open slot without counting success or failure. Use it
 // when the request is cancelled before an upstream outcome can be established.
 func (p *HealthPermit) Release() (HealthState, error) {
-	return p.finish(HealthPolicy{}, permitRelease)
+	return p.finish(permitRelease)
 }
 
 type permitOutcome uint8
@@ -76,7 +78,7 @@ const (
 	permitRelease
 )
 
-func (p *HealthPermit) finish(policy HealthPolicy, outcome permitOutcome) (HealthState, error) {
+func (p *HealthPermit) finish(outcome permitOutcome) (HealthState, error) {
 	if p == nil || p.registry == nil {
 		return HealthState{}, ErrInvalidHealthPolicy
 	}
@@ -95,15 +97,7 @@ func (p *HealthPermit) finish(policy HealthPolicy, outcome permitOutcome) (Healt
 			p.state = snapshotHealth(p.backendID, entry, now)
 			return
 		}
-		normalized := policy
-		if outcome != permitRelease {
-			var err error
-			_, normalized, err = normalizeHealthInput(p.backendID, policy)
-			if err != nil {
-				p.err = err
-				return
-			}
-		}
+		normalized := p.policy
 		if p.halfOpen && entry.inFlight > 0 {
 			entry.inFlight--
 		}
