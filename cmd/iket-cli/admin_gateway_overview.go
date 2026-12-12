@@ -9,6 +9,7 @@ import (
 )
 
 func registerGatewayOverviewCommands(gatewayCmd *cobra.Command) {
+	registerGatewayTelemetryCommands(gatewayCmd)
 gatewayCmd.AddCommand(&cobra.Command{
 		Use:   "metrics",
 		Short: "Get gateway metrics snapshot",

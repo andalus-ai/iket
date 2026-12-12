@@ -106,6 +106,7 @@ func isDangerousCommandPath(cmdPath string, args []string) bool {
 		"iket gateway metrics":                                                       true,
 		"iket gateway system":                                                        true,
 		"iket gateway backends":                                                      true,
+		"iket gateway backend-telemetry":                                             true,
 		"iket gateway route-policy":                                                  true,
 		"iket gateway route-policy-diff":                                             true,
 		"iket gateway limit-class-digest-profile":                                    true,
