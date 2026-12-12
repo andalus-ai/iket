@@ -47,7 +47,9 @@ func TestHealthPermitFromOldHalfOpenGenerationCannotRecoverNewCircuit(t *testing
 
 	oldPermit, _, err := registry.AcquirePermit("backend-a", policy)
 	if err != nil || oldPermit == nil { t.Fatalf("old permit = %v, %v", oldPermit, err) }
-	if _, err := oldPermit.Failure(policy); err != nil { t.Fatal(err) }
+	failingPermit, _, err := registry.AcquirePermit("backend-a", policy)
+	if err != nil || failingPermit == nil { t.Fatalf("failing permit = %v, %v", failingPermit, err) }
+	if _, err := failingPermit.Failure(policy); err != nil { t.Fatal(err) }
 	clock.Advance(time.Second)
 
 	newPermit, _, err := registry.AcquirePermit("backend-a", policy)
