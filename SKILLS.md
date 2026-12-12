@@ -156,6 +156,23 @@ Checklist:
 - For telemetry tests, record `telemetry.Event` values through the runtime gateway and assert bounded-history semantics; never fabricate empty-success or healthy outcomes.
 - Update `docs/architecture/management-runtime-contract.md` when a capability becomes available or its failure semantics change.
 
+## Skill: Upstream Proxy and Retry Work
+
+Use this when touching:
+- `pkg/plugin/builtin/upstream/proxy*.go`
+- upstream transport settings
+- retry policy or response forwarding
+
+Checklist:
+- retry only idempotent HTTP methods; a replayable body does not make POST or PATCH safe to repeat
+- never replay a request body unless `GetBody` is available
+- cap retry attempts and keep backoff cancellation-aware
+- bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
+- preserve upstream status, headers, and complete response body when retrying is disabled or exhausted
+- test transport errors, retryable statuses, non-idempotent methods, one-shot bodies, oversized responses, and cancellation
+- keep retry decisions local to the proxy hot path; no database or control-plane calls
+- document behavior and limits in `docs/architecture/upstream-retry-contract.md`
+
 ## Validation Defaults
 
 Usually enough while iterating:
@@ -176,3 +193,13 @@ go test ./...
 - Assert request/rate-limit/policy summaries against retained-event semantics and test the since filter.
 - Keep detailed legacy limiter aggregations and shadow report/evaluation tests at the explicit HTTP 501 capability boundary until real runtime producers exist.
 - For incident/snooze lifecycle tests that exercise management state transitions only, seed management incident state directly; do not instantiate the retired proxy gateway to manufacture limiter events.
+
+
+### Protocol upgrade and streaming checks
+
+When changing response-writer wrappers or reverse-proxy request sanitization:
+- preserve optional HTTP interfaces used by net/http, especially Flusher and Hijacker
+- retain the Upgrade protocol token until httputil.ReverseProxy has detected the upgrade
+- ensure the buffered handshake is committed before hijacking the connection
+- verify the complete gateway path with an end-to-end WebSocket echo test
+- ensure flushing commits buffered bytes and permanently disables retries for that response

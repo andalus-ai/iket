@@ -79,10 +79,14 @@ func TestUpstreamProxyEmitsTransportFailureWithoutRawError(t *testing.T) {
 	exec.SetState("service_name", "catalog")
 	exec.SetState("compiled_route", map[string]interface{}{"upstream": upstreamURL})
 	exec.SetState("http_request", httptest.NewRequest(http.MethodGet, "/items", nil))
-	exec.SetState("http_response", httptest.NewRecorder())
+	response := httptest.NewRecorder()
+	exec.SetState("http_response", response)
 
-	if err := plugin.Execute(exec); err == nil {
-		t.Fatal("expected proxy transport error")
+	if err := plugin.Execute(exec); err != nil {
+		t.Fatalf("transport failure should be represented by a gateway response, got execution error: %v", err)
+	}
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("expected gateway 502 response, got %d", response.Code)
 	}
 	snapshot := recorder.Snapshot(time.Time{})
 	if len(snapshot.Events) != 1 {
