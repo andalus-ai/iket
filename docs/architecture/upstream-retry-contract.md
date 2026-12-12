@@ -60,7 +60,7 @@ Retry decisions are made before committing a buffered response. Once a response 
 
 ## Validation
 
-Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, bodyless retries, replayable POST rejection, response-buffer overflow, method classification, retry-count bounds, transport failures translated to gateway responses, response flushing, and end-to-end protocol upgrades. Run:
+Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, bodyless retries, replayable POST rejection, response-buffer overflow, method classification, retry-count bounds, transport failures translated to gateway responses, cancellation during upstream I/O and backoff, response flushing, and end-to-end protocol upgrades. Run:
 
 ```bash
 go test ./pkg/plugin/builtin/upstream
