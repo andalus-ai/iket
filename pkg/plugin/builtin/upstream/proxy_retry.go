@@ -17,7 +17,10 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		return fmt.Errorf("proxy request requires execution context, request, response writer, and upstream")
 	}
 
-	retries, err := boundedRetryCount(p.maxRetries)
+	p.mu.RLock()
+	configuredRetries := p.maxRetries
+	p.mu.RUnlock()
+	retries, err := boundedRetryCount(configuredRetries)
 	if err != nil {
 		return err
 	}
