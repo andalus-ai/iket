@@ -189,3 +189,24 @@ func TestProxyReturnsFinalRetryableResponseAfterExhaustion(t *testing.T) {
 		t.Fatalf("unexpected final response: status=%d body=%q", response.Code, response.Body.String())
 	}
 }
+
+
+func TestProxyReturnsGatewayResponseForTransportFailure(t *testing.T) {
+	plugin := newRetryTestPlugin(t, 0)
+	exec := engine.NewExecutionContext(context.Background(), "retry-transport-error", "", "route-retry")
+	unreachable, err := url.Parse("http://127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+
+	if err := plugin.proxyRequest(exec, response, httptest.NewRequest(http.MethodGet, "/resource", nil), unreachable); err != nil {
+		t.Fatalf("handled transport failure should be returned as an HTTP response, got plugin error: %v", err)
+	}
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("expected gateway 502, got %d", response.Code)
+	}
+	if status, ok := exec.GetState("upstream_status"); !ok || status != http.StatusBadGateway {
+		t.Fatalf("expected upstream status state 502, got %v (present=%v)", status, ok)
+	}
+}
