@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -102,9 +103,10 @@ func TestProxyDoesNotRetryReplayablePost(t *testing.T) {
 
 	plugin := newRetryTestPlugin(t, 3)
 	exec := engine.NewExecutionContext(context.Background(), "retry-post", "", "route-retry")
-	request := httptest.NewRequest(http.MethodPost, "/resource", strings.NewReader("replayable payload"))
-	if request.GetBody == nil {
-		t.Fatal("test requires a replayable request body")
+	payload := []byte("replayable payload")
+	request := httptest.NewRequest(http.MethodPost, "/resource", bytes.NewReader(payload))
+	request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(payload)), nil
 	}
 	response := httptest.NewRecorder()
 
