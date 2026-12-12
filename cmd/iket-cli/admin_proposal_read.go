@@ -19,7 +19,6 @@ func addProposalListCommand(proposalCmd *cobra.Command) {
 			return nil
 		},
 	})
-
 }
 
 func addProposalDetailReadCommands(proposalCmd *cobra.Command) {
@@ -78,5 +77,4 @@ func addProposalDetailReadCommands(proposalCmd *cobra.Command) {
 			return nil
 		},
 	})
-
 }
