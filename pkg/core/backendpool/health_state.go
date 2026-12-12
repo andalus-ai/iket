@@ -50,6 +50,7 @@ type healthEntry struct {
 	successes int
 	inFlight int
 	openUntil time.Time
+	generation uint64
 }
 
 func NewHealthRegistry(clock Clock) *HealthRegistry {
@@ -108,6 +109,7 @@ func (r *HealthRegistry) RecordFailure(backendID string, policy HealthPolicy) (H
 	entry.successes = 0
 	if wasHalfOpen || entry.failures >= normalized.FailureThreshold {
 		entry.openUntil = now.Add(normalized.Cooldown)
+		entry.generation++
 		entry.inFlight = 0
 	}
 	r.states[id] = entry
@@ -137,7 +139,8 @@ func (r *HealthRegistry) RecordSuccess(backendID string, policy HealthPolicy) (H
 	if wasHalfOpen {
 		entry.successes++
 		if entry.successes >= normalized.RecoverySuccessThreshold {
-			entry = healthEntry{}
+			generation := entry.generation
+			entry = healthEntry{generation: generation}
 		}
 	} else {
 		entry.successes = 0
