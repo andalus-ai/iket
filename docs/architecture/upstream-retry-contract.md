@@ -15,7 +15,7 @@ Automatic retries are limited to HTTP methods with idempotent semantics:
 
 POST, PATCH, CONNECT, and unknown methods are not retried automatically. A replayable request body is not sufficient evidence that repeating the operation is safe. If a future API supports application-defined idempotency keys, that must be an explicit, separately reviewed contract.
 
-The request body must also be replayable. When a body exists but the request has no `GetBody` function, Iket makes only one attempt.
+The request body must also be replayable. A bodyless request (including Go's `http.NoBody`) is replay-safe. When a non-empty body exists but the request has no `GetBody` function, Iket makes only one attempt.
 
 ## Bounds
 
@@ -30,7 +30,9 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 
 ## Cancellation and errors
 
-The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. Upstream transport failures are converted to a gateway error response by the reverse proxy; the final transport error remains available to the caller's error path.
+The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. Upstream transport failures are translated by the reverse proxy into a gateway-owned HTTP 502 response. If that response is committed successfully, proxy execution returns normally: the HTTP status and bounded telemetry represent the upstream failure, rather than reporting a second plugin execution error after the client has already received a response.
+
+Errors that prevent a response from being produced or committed (for example, request cancellation, request replay setup failure, or response-writer failure) remain execution errors.
 
 Retry decisions are made before committing a buffered response. Once a response has been committed or streamed, no further attempt is allowed.
 
@@ -43,7 +45,7 @@ Retry decisions are made before committing a buffered response. Once a response 
 
 ## Validation
 
-Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, replayable POST rejection, response-buffer overflow, method classification, and retry-count bounds. Run:
+Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, bodyless retries, replayable POST rejection, response-buffer overflow, method classification, retry-count bounds, and transport failures translated to gateway responses. Run:
 
 ```bash
 go test ./pkg/plugin/builtin/upstream
