@@ -18,13 +18,22 @@ func newRetryTestPlugin(t *testing.T, retries int) *UpstreamProxyPlugin {
 	t.Helper()
 	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
 	if err := plugin.Initialize(map[string]interface{}{
-		"enabled": true,
+		"enabled":     true,
 		"max_retries": float64(retries),
 	}); err != nil {
 		t.Fatalf("initialize proxy: %v", err)
 	}
 	t.Cleanup(func() { _ = plugin.Close() })
 	return plugin
+}
+
+func proxyTarget(t *testing.T, server *httptest.Server) *url.URL {
+	t.Helper()
+	target, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
 }
 
 func TestProxyRetriesBeforeCommittingRetryableResponse(t *testing.T) {
@@ -41,16 +50,12 @@ func TestProxyRetriesBeforeCommittingRetryableResponse(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	target, err := url.Parse(upstream.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
 	plugin := newRetryTestPlugin(t, 1)
 	exec := engine.NewExecutionContext(context.Background(), "retry-1", "", "route-retry")
 	request := httptest.NewRequest(http.MethodGet, "/resource", nil)
 	response := httptest.NewRecorder()
 
-	if err := plugin.proxyRequest(exec, response, request, target); err != nil {
+	if err := plugin.proxyRequest(exec, response, request, proxyTarget(t, upstream)); err != nil {
 		t.Fatalf("proxy request: %v", err)
 	}
 	if calls.Load() != 2 {
@@ -70,16 +75,12 @@ func TestProxyDoesNotReplayOneShotRequestBody(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	target, err := url.Parse(upstream.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
 	plugin := newRetryTestPlugin(t, 3)
 	exec := engine.NewExecutionContext(context.Background(), "retry-2", "", "route-retry")
 	request := httptest.NewRequest(http.MethodPost, "/resource", strings.NewReader("payload"))
 	response := httptest.NewRecorder()
 
-	if err := plugin.proxyRequest(exec, response, request, target); err != nil {
+	if err := plugin.proxyRequest(exec, response, request, proxyTarget(t, upstream)); err != nil {
 		t.Fatalf("proxy request: %v", err)
 	}
 	if calls.Load() != 1 {
@@ -87,6 +88,81 @@ func TestProxyDoesNotReplayOneShotRequestBody(t *testing.T) {
 	}
 	if response.Code != http.StatusServiceUnavailable || response.Body.String() != "unavailable" {
 		t.Fatalf("unexpected final response: status=%d body=%q", response.Code, response.Body.String())
+	}
+}
+
+func TestProxyDoesNotRetryReplayablePost(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, "unavailable")
+	}))
+	defer upstream.Close()
+
+	plugin := newRetryTestPlugin(t, 3)
+	exec := engine.NewExecutionContext(context.Background(), "retry-post", "", "route-retry")
+	request := httptest.NewRequest(http.MethodPost, "/resource", strings.NewReader("replayable payload"))
+	if request.GetBody == nil {
+		t.Fatal("test requires a replayable request body")
+	}
+	response := httptest.NewRecorder()
+
+	if err := plugin.proxyRequest(exec, response, request, proxyTarget(t, upstream)); err != nil {
+		t.Fatalf("proxy request: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("non-idempotent POST was retried: attempts=%d", calls.Load())
+	}
+}
+
+func TestProxyStopsRetryingAndStreamsOversizedResponse(t *testing.T) {
+	var calls atomic.Int32
+	payload := strings.Repeat("x", maxRetryResponseBufferBytes+128)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, payload)
+	}))
+	defer upstream.Close()
+
+	plugin := newRetryTestPlugin(t, 3)
+	exec := engine.NewExecutionContext(context.Background(), "retry-large", "", "route-retry")
+	response := httptest.NewRecorder()
+
+	if err := plugin.proxyRequest(exec, response, httptest.NewRequest(http.MethodGet, "/resource", nil), proxyTarget(t, upstream)); err != nil {
+		t.Fatalf("proxy request: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("oversized response should disable retries: attempts=%d", calls.Load())
+	}
+	if response.Code != http.StatusServiceUnavailable || response.Body.String() != payload {
+		t.Fatalf("oversized response was not delivered intact: status=%d bytes=%d", response.Code, response.Body.Len())
+	}
+}
+
+func TestBoundedRetryCount(t *testing.T) {
+	if got, err := boundedRetryCount(-1); err == nil || got != 0 {
+		t.Fatalf("negative retries should fail, got count=%d err=%v", got, err)
+	}
+	if got, err := boundedRetryCount(100); err != nil || got != maxConfiguredRetries {
+		t.Fatalf("excessive retries should be capped, got count=%d err=%v", got, err)
+	}
+	if got, err := boundedRetryCount(2); err != nil || got != 2 {
+		t.Fatalf("valid retries changed: count=%d err=%v", got, err)
+	}
+}
+
+func TestRetrySafeMethod(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace, http.MethodPut, http.MethodDelete} {
+		if !retrySafeMethod(method) {
+			t.Errorf("%s should be retry-safe", method)
+		}
+	}
+	for _, method := range []string{http.MethodPost, http.MethodPatch, "CONNECT"} {
+		if retrySafeMethod(method) {
+			t.Errorf("%s must not be retried automatically", method)
+		}
 	}
 }
 
@@ -99,15 +175,11 @@ func TestProxyReturnsFinalRetryableResponseAfterExhaustion(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	target, err := url.Parse(upstream.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
 	plugin := newRetryTestPlugin(t, 1)
 	exec := engine.NewExecutionContext(context.Background(), "retry-3", "", "route-retry")
 	response := httptest.NewRecorder()
 
-	if err := plugin.proxyRequest(exec, response, httptest.NewRequest(http.MethodGet, "/resource", nil), target); err != nil {
+	if err := plugin.proxyRequest(exec, response, httptest.NewRequest(http.MethodGet, "/resource", nil), proxyTarget(t, upstream)); err != nil {
 		t.Fatalf("proxy request: %v", err)
 	}
 	if calls.Load() != 2 {
