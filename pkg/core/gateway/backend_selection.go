@@ -161,7 +161,14 @@ func (g *Gateway) reserveBackend(route config.RouterConfig, backend config.Backe
 		g.backendStateMu.Unlock()
 		return false
 	}
-	previous := backendCircuitState(state, now.Add(-time.Nanosecond))
+	previous := backendCircuitState(state, now)
+	// Cooldown expiry makes the circuit eligible for a half-open probe. Emit
+	// the transition when the first probe is actually reserved, rather than
+	// silently treating the expired open state as already half-open.
+	if !state.UnhealthyUntil.IsZero() && !now.Before(state.UnhealthyUntil) &&
+		state.HalfOpenInFlight == 0 && !state.ProbeInFlight {
+		previous = "open"
+	}
 	state.ProbeInFlight = true
 	state.HalfOpenInFlight++
 	g.backendState[key] = state
