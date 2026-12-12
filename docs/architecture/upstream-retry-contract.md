@@ -35,6 +35,14 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 - Request sanitization must preserve the Upgrade protocol token until httputil.ReverseProxy has identified the upgrade. ReverseProxy is responsible for rebuilding the hop-by-hop Connection: Upgrade header for the upstream request.
 - Validate upgrades through a real HTTP server/client integration test (for example, a WebSocket echo), not only a mock response-writer unit test.
 
+## Configuration reload and transport lifecycle
+
+- Proxy configuration reads and transport replacement are synchronized.
+- Each request captures the active transport when its reverse proxy is constructed. A concurrent reload affects newly created requests; an in-flight request may finish using the transport it already captured.
+- Replacing a transport closes idle connections on the retired transport only. Active requests are not intentionally interrupted by a reload.
+- Retry count and retryable status policy are snapshotted for the duration of an individual request so a reload cannot change its retry budget halfway through that request.
+- Shutdown closes idle connections on the active transport. The runtime must stop accepting new work and drain in-flight requests before plugin teardown if graceful shutdown is required.
+
 ## Cancellation and errors
 
 The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. Upstream transport failures are translated by the reverse proxy into a gateway-owned HTTP 502 response. If that response is committed successfully, proxy execution returns normally: the HTTP status and bounded telemetry represent the upstream failure, rather than reporting a second plugin execution error after the client has already received a response.

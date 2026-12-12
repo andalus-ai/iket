@@ -17,7 +17,14 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		return fmt.Errorf("proxy request requires execution context, request, response writer, and upstream")
 	}
 
-	retries, err := boundedRetryCount(p.maxRetries)
+	p.mu.RLock()
+	configuredRetries := p.maxRetries
+	retryStatuses := make(map[int]bool, len(p.retryableStatuses))
+	for status, enabled := range p.retryableStatuses {
+		retryStatuses[status] = enabled
+	}
+	p.mu.RUnlock()
+	retries, err := boundedRetryCount(configuredRetries)
 	if err != nil {
 		return err
 	}
@@ -65,7 +72,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		proxy.ServeHTTP(recorder, attemptRequest)
 		final = recorder
 
-		if recorder.overflow || !p.shouldRetry(recorder.responseStatus(), attempt) || attempt+1 >= maxAttempts {
+		if recorder.overflow || !shouldRetryWithConfig(recorder.responseStatus(), attempt, configuredRetries, retryStatuses) || attempt+1 >= maxAttempts {
 			break
 		}
 		if err := waitRetryBackoff(request.Context(), attempt); err != nil {
@@ -128,4 +135,8 @@ func waitRetryBackoff(ctx context.Context, attempt int) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+func shouldRetryWithConfig(statusCode, attempt, maxRetries int, retryableStatuses map[int]bool) bool {
+	return attempt < maxRetries && retryableStatuses[statusCode]
 }

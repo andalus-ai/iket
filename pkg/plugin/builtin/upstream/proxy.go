@@ -86,6 +86,8 @@ func (p *UpstreamProxyPlugin) Priority() int {
 }
 
 func (p *UpstreamProxyPlugin) Timeout() time.Duration {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.timeout
 }
 
@@ -156,7 +158,10 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 }
 
 func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
-	if !p.enabled {
+	p.mu.RLock()
+	enabled := p.enabled
+	p.mu.RUnlock()
+	if !enabled {
 		return nil
 	}
 
@@ -228,7 +233,9 @@ func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.
 // createReverseProxy creates a configured reverse proxy
 func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL, requestID string) *httputil.ReverseProxy {
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
+	p.mu.RLock()
 	proxy.Transport = p.transport
+	p.mu.RUnlock()
 
 	// Custom director to modify the request
 	defaultDirector := proxy.Director
@@ -262,19 +269,25 @@ func (p *UpstreamProxyPlugin) prepareRequest(r *http.Request, upstream *url.URL)
 	r.URL.Scheme = upstream.Scheme
 	r.URL.Host = upstream.Host
 
+	p.mu.RLock()
+	preserveHost := p.preserveHost
+	stripPath := p.stripPath
+	addForwardedHeaders := p.addForwardedHeaders
+	p.mu.RUnlock()
+
 	// Preserve or override host header
-	if !p.preserveHost {
+	if !preserveHost {
 		r.Host = upstream.Host
 	}
 
 	// Strip path prefix if configured
-	if p.stripPath {
+	if stripPath {
 		// This would need the route path prefix to strip
 		// For now, we'll keep the original path
 	}
 
 	// Add X-Forwarded-* headers
-	if p.addForwardedHeaders {
+	if addForwardedHeaders {
 		p.addForwardedHeadersToRequest(r)
 	}
 
@@ -325,6 +338,8 @@ func (p *UpstreamProxyPlugin) removeHopByHopHeaders(h http.Header) {
 
 // shouldRetry determines if a request should be retried
 func (p *UpstreamProxyPlugin) shouldRetry(statusCode int, attempt int) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	if attempt >= p.maxRetries {
 		return false
 	}
@@ -364,6 +379,7 @@ func (p *UpstreamProxyPlugin) getUpstreamURL(route interface{}) string {
 
 // initializeTransport sets up the HTTP transport
 func (p *UpstreamProxyPlugin) initializeTransport() {
+	previous := p.transport
 	p.transport = &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
@@ -378,10 +394,17 @@ func (p *UpstreamProxyPlugin) initializeTransport() {
 		ExpectContinueTimeout: 1 * time.Second,
 		ResponseHeaderTimeout: p.timeout,
 	}
+	// Close only idle connections on the retired transport. Requests that
+	// already captured it may complete using their active connections.
+	if previous != nil {
+		previous.CloseIdleConnections()
+	}
 }
 
 // Health check
 func (p *UpstreamProxyPlugin) Health() error {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	if !p.enabled {
 		return fmt.Errorf("upstream proxy plugin is disabled")
 	}
@@ -395,14 +418,19 @@ func (p *UpstreamProxyPlugin) Health() error {
 
 // Close cleans up resources
 func (p *UpstreamProxyPlugin) Close() error {
-	if p.transport != nil {
-		p.transport.CloseIdleConnections()
+	p.mu.RLock()
+	transport := p.transport
+	p.mu.RUnlock()
+	if transport != nil {
+		transport.CloseIdleConnections()
 	}
 	return nil
 }
 
 // GetStats returns statistics about the proxy
 func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return map[string]interface{}{
 		"max_idle_conns":          p.maxIdleConns,
 		"max_idle_conns_per_host": p.maxIdleConnsPerHost,
