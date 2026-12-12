@@ -60,6 +60,7 @@ func NewHealthRegistry(clock Clock) *HealthRegistry {
 	return &HealthRegistry{clock: clock, states: make(map[string]healthEntry)}
 }
 
+// Deprecated: use AcquirePermit so each request outcome is tied to its admission.
 // Acquire reports whether a request/probe may use backendID. During half-open,
 // no more than HalfOpenMaxRequests concurrent probes are admitted.
 func (r *HealthRegistry) Acquire(backendID string, policy HealthPolicy) (bool, HealthState, error) {
@@ -86,6 +87,7 @@ func (r *HealthRegistry) Acquire(backendID string, policy HealthPolicy) (bool, H
 	return true, snapshotHealth(id, entry, now), nil
 }
 
+// Deprecated: use AcquirePermit and complete its permit with Failure.
 // RecordFailure records a failed request or health probe. Any half-open failure
 // immediately reopens the circuit; closed circuits open at FailureThreshold.
 func (r *HealthRegistry) RecordFailure(backendID string, policy HealthPolicy) (HealthState, error) {
@@ -116,6 +118,7 @@ func (r *HealthRegistry) RecordFailure(backendID string, policy HealthPolicy) (H
 	return snapshotHealth(id, entry, now), nil
 }
 
+// Deprecated: use AcquirePermit and complete its permit with Success.
 // RecordSuccess records a successful request or health probe. A half-open
 // circuit closes only after RecoverySuccessThreshold consecutive successes.
 func (r *HealthRegistry) RecordSuccess(backendID string, policy HealthPolicy) (HealthState, error) {
