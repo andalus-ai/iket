@@ -2,8 +2,10 @@ package upstream
 
 import (
 	"bytes"
+	"bufio"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,10 +105,15 @@ func TestProxyDoesNotRetryReplayablePost(t *testing.T) {
 
 	plugin := newRetryTestPlugin(t, 3)
 	exec := engine.NewExecutionContext(context.Background(), "retry-post", "", "route-retry")
-	payload := []byte("replayable payload")
-	request := httptest.NewRequest(http.MethodPost, "/resource", bytes.NewReader(payload))
+	request := httptest.NewRequest(http.MethodPost, "/resource", strings.NewReader("replayable payload"))
+	// httptest.NewRequest models an inbound server request and intentionally
+	// does not populate GetBody. Supply the explicit replay contract here so
+	// this test proves the method guard, not the one-shot-body guard.
 	request.GetBody = func() (io.ReadCloser, error) {
-		return io.NopCloser(bytes.NewReader(payload)), nil
+		return io.NopCloser(strings.NewReader("replayable payload")), nil
+	}
+	if request.GetBody == nil {
+		t.Fatal("test requires a replayable request body")
 	}
 	response := httptest.NewRecorder()
 
@@ -212,3 +219,72 @@ func TestProxyReturnsGatewayResponseForTransportFailure(t *testing.T) {
 		t.Fatalf("expected upstream status state 502, got %v (present=%v)", status, ok)
 	}
 }
+type hijackTestResponseWriter struct {
+	header   http.Header
+	status   int
+	conn     net.Conn
+	hijacked bool
+}
+
+func (w *hijackTestResponseWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header)
+	}
+	return w.header
+}
+
+func (w *hijackTestResponseWriter) WriteHeader(status int) {
+	w.status = status
+}
+
+func (w *hijackTestResponseWriter) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return len(body), nil
+}
+
+func (w *hijackTestResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	server, client := net.Pipe()
+	w.conn = client
+	w.hijacked = true
+	return server, bufio.NewReadWriter(bufio.NewReader(server), bufio.NewWriter(server)), nil
+}
+
+func TestRetryResponseWriterPreservesHijackForProtocolUpgrade(t *testing.T) {
+	destination := &hijackTestResponseWriter{}
+	writer := newRetryResponseWriter(destination)
+	writer.Header().Set("Upgrade", "websocket")
+	writer.WriteHeader(http.StatusSwitchingProtocols)
+
+	conn, _, err := writer.Hijack()
+	if err != nil {
+		t.Fatalf("hijack response: %v", err)
+	}
+	defer conn.Close()
+	defer destination.conn.Close()
+
+	if !destination.hijacked {
+		t.Fatal("expected underlying connection to be hijacked")
+	}
+	if destination.status != http.StatusSwitchingProtocols {
+		t.Fatalf("expected 101 response to be committed before hijack, got %d", destination.status)
+	}
+	if got := destination.header.Get("Upgrade"); got != "websocket" {
+		t.Fatalf("expected upgrade header to be committed, got %q", got)
+	}
+}
+
+func TestRetryResponseWriterHijackFailsWhenUnsupported(t *testing.T) {
+	destination := httptest.NewRecorder()
+	writer := newRetryResponseWriter(destination)
+	writer.WriteHeader(http.StatusSwitchingProtocols)
+
+	if _, _, err := writer.Hijack(); err == nil {
+		t.Fatal("expected hijack to fail when underlying writer does not support it")
+	}
+	if destination.Code != 200 {
+		t.Fatalf("unsupported hijack must not commit a response, got status %d", destination.Code)
+	}
+}
+
