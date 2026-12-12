@@ -28,7 +28,14 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	baseRequest := request.Clone(request.Context())
 	baseRequest.Header = request.Header.Clone()
 	baseRequest.URL = cloneURL(request.URL)
+	upgradeProtocol := baseRequest.Header.Get("Upgrade")
 	p.prepareRequest(baseRequest, upstream)
+	// prepareRequest removes hop-by-hop headers. Preserve the protocol token
+	// so ReverseProxy can reconstruct Connection: Upgrade and run its upgrade
+	// handshake path; the response writer must then support http.Hijacker.
+	if upgradeProtocol != "" {
+		baseRequest.Header.Set("Upgrade", upgradeProtocol)
+	}
 
 	proxy := p.createReverseProxy(upstream, ctx.RequestID)
 	var lastErr error
