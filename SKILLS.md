@@ -203,3 +203,13 @@ When changing response-writer wrappers or reverse-proxy request sanitization:
 - ensure the buffered handshake is committed before hijacking the connection
 - verify the complete gateway path with an end-to-end WebSocket echo test
 - ensure flushing commits buffered bytes and permanently disables retries for that response
+
+### Upstream proxy config reload and transport lifecycle
+
+When changing proxy configuration or transport lifecycle:
+- synchronize all reads of mutable configuration with Initialize
+- capture the active http.Transport under the config lock before constructing a ReverseProxy
+- replace transports atomically; close idle connections on the retired transport without intentionally interrupting active requests
+- snapshot retry count and retryable status policy per request
+- synchronize Health, Timeout, GetStats, and Close with configuration replacement
+- run concurrent reload/request/health/close tests under go test -race
