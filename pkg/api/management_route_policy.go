@@ -29,6 +29,7 @@ var managementEndpointPermissions = map[string]string{
 	"GET /api/v1/gateway/telemetry/requests": "gateway.read",
 	"GET /api/v1/gateway/telemetry/rate-limits": "gateway.read",
 	"GET /api/v1/gateway/telemetry/policies": "gateway.read",
+	"GET /api/v1/gateway/telemetry/backends": "gateway.read",
 	"GET /api/v1/gateway/backends": "gateway.read",
 	"GET /api/v1/gateway/route-policy": "gateway.read",
 	"GET /api/v1/gateway/route-policy/diff": "gateway.read",
