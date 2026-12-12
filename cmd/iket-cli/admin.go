@@ -106,6 +106,7 @@ func initAdminCoverageCmds(rootCmd *cobra.Command) {
 	initBackupCmd(rootCmd)
 	initRevisionCmd(rootCmd)
 	initProposalCmd(rootCmd)
+	initNotificationCmd(rootCmd)
 }
 
 func adminSubcommand(parent *cobra.Command, use string) *cobra.Command {
