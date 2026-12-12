@@ -15,9 +15,9 @@ func TestHealthPermitIgnoresLateClosedResultAfterCircuitOpens(t *testing.T) {
 	if err != nil || first == nil { t.Fatalf("first permit = %v, %v", first, err) }
 	second, _, err := registry.AcquirePermit("backend-a", policy)
 	if err != nil || second == nil { t.Fatalf("second permit = %v, %v", second, err) }
-	state, err := first.Failure(policy)
+	state, err := first.Failure()
 	if err != nil || state.Circuit != "open" { t.Fatalf("failure state = %#v, %v", state, err) }
-	state, err = second.Success(policy)
+	state, err = second.Success()
 	if err != nil { t.Fatal(err) }
 	if state.Circuit != "open" { t.Fatalf("late success changed circuit to %q; want open", state.Circuit) }
 }
@@ -49,15 +49,15 @@ func TestHealthPermitFromOldHalfOpenGenerationCannotRecoverNewCircuit(t *testing
 	if err != nil || oldPermit == nil { t.Fatalf("old permit = %v, %v", oldPermit, err) }
 	failingPermit, _, err := registry.AcquirePermit("backend-a", policy)
 	if err != nil || failingPermit == nil { t.Fatalf("failing permit = %v, %v", failingPermit, err) }
-	if _, err := failingPermit.Failure(policy); err != nil { t.Fatal(err) }
+	if _, err := failingPermit.Failure(); err != nil { t.Fatal(err) }
 	clock.Advance(time.Second)
 
 	newPermit, _, err := registry.AcquirePermit("backend-a", policy)
 	if err != nil || newPermit == nil { t.Fatalf("new permit = %v, %v", newPermit, err) }
-	state, err := oldPermit.Success(policy)
+	state, err := oldPermit.Success()
 	if err != nil { t.Fatal(err) }
 	if state.Circuit != "half_open" { t.Fatalf("stale permit state = %#v, want half_open", state) }
-	state, err = newPermit.Success(policy)
+	state, err = newPermit.Success()
 	if err != nil { t.Fatal(err) }
 	if state.Circuit != "closed" { t.Fatalf("new permit did not close circuit: %#v", state) }
 }
@@ -68,9 +68,9 @@ func TestHealthPermitCompletionIsIdempotent(t *testing.T) {
 	policy := HealthPolicy{FailureThreshold: 2, Cooldown: time.Second}
 	permit, _, err := registry.AcquirePermit("backend-a", policy)
 	if err != nil || permit == nil { t.Fatalf("AcquirePermit() = %v, %v", permit, err) }
-	first, err := permit.Failure(policy)
+	first, err := permit.Failure()
 	if err != nil { t.Fatal(err) }
-	second, err := permit.Failure(policy)
+	second, err := permit.Failure()
 	if err != nil { t.Fatal(err) }
 	if first.ConsecutiveFailures != 1 || second.ConsecutiveFailures != 1 { t.Fatalf("completion applied more than once: first=%#v second=%#v", first, second) }
 }
