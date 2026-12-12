@@ -40,7 +40,9 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	}
 
 	var final *retryResponseWriter
+	transportError := false
 	for attempt := 0; attempt < maxAttempts; attempt++ {
+		transportError = false
 		if err := request.Context().Err(); err != nil {
 			return err
 		}
@@ -50,9 +52,8 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		}
 
 		recorder := newRetryResponseWriter(w)
-		lastErr = nil
-		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
-			lastErr = proxyErr
+		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, _ error) {
+			transportError = true
 			http.Error(rw, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		}
 		proxy.ServeHTTP(recorder, attemptRequest)
@@ -73,12 +74,16 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		return fmt.Errorf("write upstream response: %w", err)
 	}
 	ctx.SetState("upstream_status", final.responseStatus())
+	ctx.SetState("upstream_transport_error", transportError)
 	if final.responseStatus() >= http.StatusInternalServerError {
 		p.recordUpstreamFailure(ctx)
 	} else {
 		p.recordUpstreamSuccess(ctx)
 	}
-	return lastErr
+	// Transport errors are translated by ReverseProxy's ErrorHandler into a
+	// gateway-owned 502 response. Once that response is committed successfully,
+	// execution itself succeeded; the HTTP status and telemetry carry the failure.
+	return nil
 }
 
 func cloneAttemptRequest(base *http.Request) (*http.Request, error) {
