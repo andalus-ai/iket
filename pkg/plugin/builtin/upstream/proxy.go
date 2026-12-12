@@ -223,7 +223,7 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 // proxyRequest performs the actual proxying
 func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.ResponseWriter, r *http.Request, upstream *url.URL) error {
 	// Create reverse proxy
-	proxy := p.createReverseProxy(upstream)
+	proxy := p.createReverseProxy(upstream, ctx.RequestID)
 
 	// Prepare request
 	p.prepareRequest(r, upstream)
@@ -284,7 +284,7 @@ func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.
 }
 
 // createReverseProxy creates a configured reverse proxy
-func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL) *httputil.ReverseProxy {
+func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL, requestID string) *httputil.ReverseProxy {
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	proxy.Transport = p.transport
 
@@ -295,7 +295,9 @@ func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL) *httputil.Re
 
 		// Add custom headers
 		req.Header.Set("X-Gateway", "Iket")
-		req.Header.Set("X-Gateway-Request-ID", req.Context().Value("request_id").(string))
+		if requestID != "" {
+			req.Header.Set("X-Gateway-Request-ID", requestID)
+		}
 	}
 
 	// Modify response
