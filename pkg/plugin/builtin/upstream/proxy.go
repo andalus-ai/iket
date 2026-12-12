@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 )
 
@@ -198,6 +199,7 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	// Store upstream response info in context
 	ctx.SetState("upstream_duration", duration)
 	ctx.SetState("upstream_url", upstream)
+	p.recordBackendTelemetry(ctx, duration, err)
 
 	if err != nil {
 		p.logger.Error("Upstream proxy failed",
@@ -483,4 +485,31 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"preserve_host":           p.preserveHost,
 		"strip_path":              p.stripPath,
 	}
+}
+
+
+// recordBackendTelemetry emits only stable route/service dimensions and bounded
+// outcome labels. The upstream URL and transport error are intentionally omitted.
+func (p *UpstreamProxyPlugin) recordBackendTelemetry(ctx *engine.ExecutionContext, duration time.Duration, proxyErr error) {
+	if ctx == nil {
+		return
+	}
+	statusCode, _ := ctx.GetState("upstream_status")
+	status, _ := statusCode.(int)
+	outcome := "success"
+	reason := ""
+	if proxyErr != nil {
+		outcome = "failure"
+		reason = "transport_error"
+	} else if status >= http.StatusInternalServerError {
+		outcome = "failure"
+		reason = "upstream_status"
+	}
+	ctx.RecordTelemetryEvent(telemetry.Event{
+		Kind:       telemetry.KindBackend,
+		Outcome:    outcome,
+		Reason:     reason,
+		StatusCode: status,
+		Duration:   duration,
+	})
 }
