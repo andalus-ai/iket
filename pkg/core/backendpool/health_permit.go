@@ -91,7 +91,7 @@ func (p *HealthPermit) finish(policy HealthPolicy, outcome permitOutcome) (Healt
 			p.state = snapshotHealth(p.backendID, entry, now)
 			return
 		}
-		if circuitFor(entry, now) == "open" {
+		if circuitFor(entry, now) == "open" || (p.halfOpen && circuitFor(entry, now) != "half_open") {
 			p.state = snapshotHealth(p.backendID, entry, now)
 			return
 		}
