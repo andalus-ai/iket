@@ -445,6 +445,9 @@ func (p *UpstreamProxyPlugin) recordBackendTelemetry(ctx *engine.ExecutionContex
 	if proxyErr != nil {
 		outcome = "failure"
 		reason = "transport_error"
+	} else if transportFailure, _ := ctx.GetState("upstream_transport_error"); transportFailure == true {
+		outcome = "failure"
+		reason = "transport_error"
 	} else if status >= http.StatusInternalServerError {
 		outcome = "failure"
 		reason = "upstream_status"
