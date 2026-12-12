@@ -5,16 +5,27 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
 )
 
-// executeProxyAttempts buffers each attempt so a retryable response is never
-// committed to the client before the retry decision is made.
+// executeProxyAttempts buffers each attempt only up to a fixed limit so a
+// retryable response is never committed before the retry decision.
 func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext, w http.ResponseWriter, request *http.Request, upstream *url.URL) error {
+	if ctx == nil || request == nil || w == nil || upstream == nil {
+		return fmt.Errorf("proxy request requires execution context, request, response writer, and upstream")
+	}
+
+	retries, err := boundedRetryCount(p.maxRetries)
+	if err != nil {
+		return err
+	}
+	if !retrySafeMethod(request.Method) {
+		retries = 0
+	}
+
 	baseRequest := request.Clone(request.Context())
 	baseRequest.Header = request.Header.Clone()
 	baseRequest.URL = cloneURL(request.URL)
@@ -22,14 +33,14 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 
 	proxy := p.createReverseProxy(upstream, ctx.RequestID)
 	var lastErr error
-	maxAttempts := p.maxRetries + 1
+	maxAttempts := retries + 1
 	if request.Body != nil && request.GetBody == nil {
 		// Incoming server request bodies are normally one-shot. Never replay
 		// them unless the HTTP server supplied an explicit replay function.
 		maxAttempts = 1
 	}
 
-	var final *httptest.ResponseRecorder
+	var final *retryResponseWriter
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if err := request.Context().Err(); err != nil {
 			return err
@@ -38,7 +49,8 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		if err != nil {
 			return fmt.Errorf("prepare upstream retry request: %w", err)
 		}
-		recorder := httptest.NewRecorder()
+
+		recorder := newRetryResponseWriter(w)
 		lastErr = nil
 		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
 			lastErr = proxyErr
@@ -47,7 +59,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		proxy.ServeHTTP(recorder, attemptRequest)
 		final = recorder
 
-		if !p.shouldRetry(recorder.Code, attempt) || attempt+1 >= maxAttempts {
+		if recorder.overflow || !p.shouldRetry(recorder.responseStatus(), attempt) || attempt+1 >= maxAttempts {
 			break
 		}
 		if err := waitRetryBackoff(request.Context(), attempt); err != nil {
@@ -58,9 +70,11 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	if final == nil {
 		return fmt.Errorf("upstream proxy produced no response")
 	}
-	copyResponse(w, final)
-	ctx.SetState("upstream_status", final.Code)
-	if final.Code >= http.StatusInternalServerError {
+	if err := final.commit(); err != nil {
+		return fmt.Errorf("write upstream response: %w", err)
+	}
+	ctx.SetState("upstream_status", final.responseStatus())
+	if final.responseStatus() >= http.StatusInternalServerError {
 		p.recordUpstreamFailure(ctx)
 	} else {
 		p.recordUpstreamSuccess(ctx)
@@ -91,17 +105,10 @@ func cloneURL(source *url.URL) *url.URL {
 	return &cloned
 }
 
-func copyResponse(destination http.ResponseWriter, source *httptest.ResponseRecorder) {
-	// Preserve headers already set by gateway middleware; replace only headers
-	// supplied by the selected upstream response.
-	for key, values := range source.Header() {
-		destination.Header()[key] = append([]string(nil), values...)
-	}
-	destination.WriteHeader(source.Code)
-	_, _ = io.Copy(destination, source.Body)
-}
-
 func waitRetryBackoff(ctx context.Context, attempt int) error {
+	if attempt < 0 {
+		return fmt.Errorf("retry attempt cannot be negative")
+	}
 	delay := time.Duration(1<<uint(attempt)) * 100 * time.Millisecond
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
