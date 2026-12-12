@@ -1,6 +1,10 @@
 package main
 
-import "github.com/spf13/cobra"
+import (
+	"net/url"
+
+	"github.com/spf13/cobra"
+)
 
 func initBackupCmd(rootCmd *cobra.Command) {
 	backupCmd := &cobra.Command{
