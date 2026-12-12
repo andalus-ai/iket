@@ -97,6 +97,9 @@ func (r *HealthRegistry) RecordFailure(backendID string, policy HealthPolicy) (H
 	defer r.mu.Unlock()
 
 	entry := r.states[id]
+	if circuitFor(entry, now) == "open" {
+		return snapshotHealth(id, entry, now), nil
+	}
 	wasHalfOpen := circuitFor(entry, now) == "half_open"
 	if entry.inFlight > 0 {
 		entry.inFlight--
@@ -123,6 +126,9 @@ func (r *HealthRegistry) RecordSuccess(backendID string, policy HealthPolicy) (H
 	defer r.mu.Unlock()
 
 	entry := r.states[id]
+	if circuitFor(entry, now) == "open" {
+		return snapshotHealth(id, entry, now), nil
+	}
 	wasHalfOpen := circuitFor(entry, now) == "half_open"
 	if wasHalfOpen && entry.inFlight > 0 {
 		entry.inFlight--
