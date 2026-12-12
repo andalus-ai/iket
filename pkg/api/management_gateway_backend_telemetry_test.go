@@ -46,7 +46,7 @@ func TestGatewayBackendTelemetryUsesProviderAndSinceFilter(t *testing.T) {
 }
 
 func TestGatewayBackendTelemetryUnavailableWithoutProvider(t *testing.T) {
-	gateway := newRuntimeManagementTestGateway(t, nil)
+	gateway := newRuntimeManagementTestGateway(t, &config.Config{Server: config.ServerConfig{Port: 8080}})
 	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
 	api.SetBackendTelemetryProvider(nil)
 
@@ -58,7 +58,7 @@ func TestGatewayBackendTelemetryUnavailableWithoutProvider(t *testing.T) {
 }
 
 func TestGatewayBackendTelemetryRejectsInvalidSince(t *testing.T) {
-	gateway := newRuntimeManagementTestGateway(t, nil)
+	gateway := newRuntimeManagementTestGateway(t, &config.Config{Server: config.ServerConfig{Port: 8080}})
 	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
 	rec := httptest.NewRecorder()
 	api.getGatewayBackendTelemetry(rec, httptest.NewRequest(http.MethodGet, "/?since=invalid", nil))
