@@ -3,7 +3,6 @@ package upstream
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -32,8 +31,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	p.prepareRequest(baseRequest, upstream)
 
 	proxy := p.createReverseProxy(upstream, ctx.RequestID)
-	var lastErr error
-	maxAttempts := p.maxRetries + 1
+	maxAttempts := retries + 1
 	if request.Body != nil && request.Body != http.NoBody && request.GetBody == nil {
 		// Incoming server request bodies are normally one-shot. Never replay
 		// them unless the HTTP server supplied an explicit replay function.
@@ -51,9 +49,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		}
 
 		recorder := newRetryResponseWriter(w)
-		lastErr = nil
-		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
-			lastErr = proxyErr
+		proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, _ error) {
 			http.Error(rw, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		}
 		proxy.ServeHTTP(recorder, attemptRequest)
@@ -79,7 +75,10 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	} else {
 		p.recordUpstreamSuccess(ctx)
 	}
-	return lastErr
+	// Transport errors are translated by ReverseProxy's ErrorHandler into a
+	// gateway-owned 502 response. Once that response is committed successfully,
+	// execution itself succeeded; the HTTP status and telemetry carry the failure.
+	return nil
 }
 
 func cloneAttemptRequest(base *http.Request) (*http.Request, error) {
