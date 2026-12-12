@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
 )
@@ -21,7 +22,7 @@ func (p *stubBackendTelemetryProvider) BackendTelemetry(since time.Time) telemet
 }
 
 func TestGatewayBackendTelemetryUsesProviderAndSinceFilter(t *testing.T) {
-	gateway := newRuntimeManagementTestGateway(t, nil)
+	gateway := newRuntimeManagementTestGateway(t, &config.Config{Server: config.ServerConfig{Port: 8080}})
 	api := NewManagementAPI(gateway, logging.NewLogger(false), nil)
 	since := time.Date(2026, 12, 11, 10, 30, 0, 0, time.UTC)
 	provider := &stubBackendTelemetryProvider{
