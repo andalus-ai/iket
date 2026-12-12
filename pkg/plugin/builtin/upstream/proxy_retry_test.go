@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -201,8 +200,6 @@ func TestProxyReturnsFinalRetryableResponseAfterExhaustion(t *testing.T) {
 	}
 }
 
-
-
 func TestProxyStopsAndDoesNotCommitResponseWhenClientCancelsUpstream(t *testing.T) {
 	started := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -274,6 +271,7 @@ func TestProxyReturnsGatewayResponseForTransportFailure(t *testing.T) {
 		t.Fatalf("expected upstream status state 502, got %v (present=%v)", status, ok)
 	}
 }
+
 type hijackTestResponseWriter struct {
 	header   http.Header
 	status   int
