@@ -167,6 +167,9 @@ Checklist:
 - retry only idempotent HTTP methods; a replayable body does not make POST or PATCH safe to repeat
 - never replay a request body unless `GetBody` is available
 - cap retry attempts and keep backoff cancellation-aware
+- configure request, connection, TLS handshake, and response-header timeouts independently using positive Go duration strings bounded to 10 minutes
+- keep the legacy numeric `timeout` alias compatible; explicit new timeout keys take precedence
+- ensure upstream requests use the engine execution context so the total plugin deadline cancels transport I/O and retry backoff
 - bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
 - preserve upstream status, headers, and complete response body when retrying is disabled or exhausted
 - test transport errors, retryable statuses, non-idempotent methods, one-shot bodies, oversized responses, cancellation during an upstream attempt, and cancellation during backoff
