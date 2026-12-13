@@ -19,7 +19,8 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "iket",
 	Short: "Iket Gateway management CLI",
-	PersistentPreRunE: prepareCLICommand,}
+	PersistentPreRunE: prepareCLICommand,
+}
 
 func main() {
 	rootCmd.PersistentFlags().BoolVarP(&force, "force", "f", false, "Force execution without confirmation")
