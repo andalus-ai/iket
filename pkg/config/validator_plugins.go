@@ -40,10 +40,66 @@ func (r *PluginsConfigRule) Validate(cfg *Config) error {
 			if err := r.validateAPIKeyPlugin(pluginConfig); err != nil {
 				return err
 			}
+		case "upstream_proxy":
+			if err := r.validateUpstreamProxyPlugin(pluginConfig); err != nil {
+				return err
+			}
 		}
 	}
 
 	return nil
+}
+
+
+func (r *PluginsConfigRule) validateUpstreamProxyPlugin(config map[string]interface{}) error {
+	// The legacy timeout accepts numeric seconds or a Go duration string.
+	if value, ok := config["timeout"]; ok {
+		if _, err := validateProxyDurationValue(value, true); err != nil {
+			return errors.NewValidationError("plugins.upstream_proxy.timeout", err.Error())
+		}
+	}
+	for _, key := range []string{"request_timeout", "connect_timeout", "tls_handshake_timeout", "response_header_timeout"} {
+		if value, ok := config[key]; ok {
+			if _, err := validateProxyDurationValue(value, false); err != nil {
+				return errors.NewValidationError("plugins.upstream_proxy."+key, err.Error())
+			}
+		}
+	}
+	return nil
+}
+
+func validateProxyDurationValue(value interface{}, allowNumericSeconds bool) (time.Duration, error) {
+	const maximum = 10 * time.Minute
+	var parsed time.Duration
+	switch typed := value.(type) {
+	case string:
+		duration, err := time.ParseDuration(typed)
+		if err != nil {
+			return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+		}
+		parsed = duration
+	case float64:
+		if !allowNumericSeconds || typed <= 0 || typed > maximum.Seconds() {
+			return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+		}
+		parsed = time.Duration(typed * float64(time.Second))
+	case int:
+		if !allowNumericSeconds || typed <= 0 || int64(typed) > int64(maximum/time.Second) {
+			return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+		}
+		parsed = time.Duration(typed) * time.Second
+	case int64:
+		if !allowNumericSeconds || typed <= 0 || typed > int64(maximum/time.Second) {
+			return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+		}
+		parsed = time.Duration(typed) * time.Second
+	default:
+		return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+	}
+	if parsed <= 0 || parsed > maximum {
+		return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
+	}
+	return parsed, nil
 }
 
 func (r *PluginsConfigRule) validateAPIKeyPlugin(config map[string]interface{}) error {
