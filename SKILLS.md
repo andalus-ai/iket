@@ -169,7 +169,7 @@ Checklist:
 - cap retry attempts and keep backoff cancellation-aware
 - bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
 - preserve upstream status, headers, and complete response body when retrying is disabled or exhausted
-- test transport errors, retryable statuses, non-idempotent methods, one-shot bodies, oversized responses, and cancellation
+- test transport errors, retryable statuses, non-idempotent methods, one-shot bodies, oversized responses, cancellation during an upstream attempt, and cancellation during backoff
 - keep retry decisions local to the proxy hot path; no database or control-plane calls
 - document behavior and limits in `docs/architecture/upstream-retry-contract.md`
 

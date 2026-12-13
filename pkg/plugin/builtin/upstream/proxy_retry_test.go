@@ -1,9 +1,9 @@
 package upstream
 
 import (
-	"bytes"
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/logging"
@@ -199,6 +200,57 @@ func TestProxyReturnsFinalRetryableResponseAfterExhaustion(t *testing.T) {
 	}
 }
 
+func TestProxyStopsAndDoesNotCommitResponseWhenClientCancelsUpstream(t *testing.T) {
+	started := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+	}))
+	defer upstream.Close()
+
+	plugin := newRetryTestPlugin(t, 3)
+	requestCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	request := httptest.NewRequest(http.MethodGet, "/resource", nil).WithContext(requestCtx)
+	response := httptest.NewRecorder()
+	exec := engine.NewExecutionContext(requestCtx, "retry-canceled", "", "route-retry")
+	done := make(chan error, 1)
+	go func() {
+		done <- plugin.proxyRequest(exec, response, request, proxyTarget(t, upstream))
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream request did not start")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context cancellation, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("proxy did not stop after request cancellation")
+	}
+	if response.Code != http.StatusOK || response.Body.Len() != 0 {
+		t.Fatalf("canceled request must not commit a synthetic response: status=%d body=%q", response.Code, response.Body.String())
+	}
+}
+
+func TestRetryBackoffReturnsPromptlyWhenCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	started := time.Now()
+	err := waitRetryBackoff(ctx, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context cancellation, got %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 50*time.Millisecond {
+		t.Fatalf("canceled backoff did not stop promptly: %s", elapsed)
+	}
+}
 
 func TestProxyReturnsGatewayResponseForTransportFailure(t *testing.T) {
 	plugin := newRetryTestPlugin(t, 0)
@@ -219,6 +271,7 @@ func TestProxyReturnsGatewayResponseForTransportFailure(t *testing.T) {
 		t.Fatalf("expected upstream status state 502, got %v (present=%v)", status, ok)
 	}
 }
+
 type hijackTestResponseWriter struct {
 	header   http.Header
 	status   int

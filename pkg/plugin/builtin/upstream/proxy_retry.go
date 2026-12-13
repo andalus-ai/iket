@@ -70,6 +70,12 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 			http.Error(rw, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 		}
 		proxy.ServeHTTP(recorder, attemptRequest)
+		// A canceled client request must not turn the reverse proxy's synthetic
+		// transport-error response into a committed 502. Cancellation is an
+		// execution outcome, not an upstream response to retry or forward.
+		if err := request.Context().Err(); err != nil {
+			return err
+		}
 		final = recorder
 
 		if recorder.overflow || !shouldRetryWithConfig(recorder.responseStatus(), attempt, configuredRetries, retryStatuses) || attempt+1 >= maxAttempts {

@@ -45,7 +45,7 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 
 ## Cancellation and errors
 
-The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. Upstream transport failures are translated by the reverse proxy into a gateway-owned HTTP 502 response. If that response is committed successfully, proxy execution returns normally: the HTTP status and bounded telemetry represent the upstream failure, rather than reporting a second plugin execution error after the client has already received a response.
+The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. If cancellation occurs while an upstream attempt is in progress, Iket returns the context error without committing the reverse proxy's synthetic transport-error response as a misleading 502. Upstream transport failures are translated by the reverse proxy into a gateway-owned HTTP 502 response. If that response is committed successfully, proxy execution returns normally: the HTTP status and bounded telemetry represent the upstream failure, rather than reporting a second plugin execution error after the client has already received a response.
 
 Errors that prevent a response from being produced or committed (for example, request cancellation, request replay setup failure, or response-writer failure) remain execution errors.
 
@@ -60,7 +60,7 @@ Retry decisions are made before committing a buffered response. Once a response 
 
 ## Validation
 
-Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, bodyless retries, replayable POST rejection, response-buffer overflow, method classification, retry-count bounds, transport failures translated to gateway responses, response flushing, and end-to-end protocol upgrades. Run:
+Focused tests should cover retryable status recovery, exhausted retries, one-shot body handling, bodyless retries, replayable POST rejection, response-buffer overflow, method classification, retry-count bounds, transport failures translated to gateway responses, cancellation during upstream I/O and backoff, response flushing, and end-to-end protocol upgrades. Run:
 
 ```bash
 go test ./pkg/plugin/builtin/upstream
