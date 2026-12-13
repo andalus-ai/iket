@@ -126,3 +126,33 @@ func TestProxyUsesExecutionDeadlineForUpstreamRequest(t *testing.T) {
 		t.Fatalf("deadline must not commit synthetic transport response: status=%d body=%q", response.Code, response.Body.String())
 	}
 }
+
+
+func TestResponseHeaderTimeoutIsIndependentFromRequestDeadline(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = w.Write([]byte("late response"))
+	}))
+	defer upstream.Close()
+
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	if err := plugin.Initialize(map[string]interface{}{
+		"enabled":                 true,
+		"request_timeout":         "2s",
+		"response_header_timeout": "40ms",
+	}); err != nil {
+		t.Fatalf("initialize proxy: %v", err)
+	}
+	t.Cleanup(func() { _ = plugin.Close() })
+
+	execCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	exec := &engine.ExecutionContext{Context: execCtx}
+	response := httptest.NewRecorder()
+	if err := plugin.proxyRequest(exec, response, httptest.NewRequest(http.MethodGet, "/resource", nil), proxyTarget(t, upstream)); err != nil {
+		t.Fatalf("response-header timeout should be represented as a gateway response: %v", err)
+	}
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("expected response-header timeout to produce 502, got %d", response.Code)
+	}
+}
