@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"time"
 
@@ -79,7 +80,7 @@ func validateProxyDurationValue(value interface{}, allowNumericSeconds bool) (ti
 		}
 		parsed = duration
 	case float64:
-		if !allowNumericSeconds || typed <= 0 || typed > maximum.Seconds() {
+		if !allowNumericSeconds || math.IsNaN(typed) || math.IsInf(typed, 0) || typed <= 0 || typed > maximum.Seconds() {
 			return 0, fmt.Errorf("must use a valid positive duration no greater than %s", maximum)
 		}
 		parsed = time.Duration(typed * float64(time.Second))
