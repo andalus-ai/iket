@@ -54,7 +54,18 @@ The upstream proxy exposes independent, positive duration settings:
 | `tls_handshake_timeout` | `10s` | TLS handshake on a new TLS connection |
 | `response_header_timeout` | `30s` | Waiting for upstream response headers after the request is written |
 
-Use Go duration strings such as `750ms`, `5s`, or `1m`. Each value must be greater than zero and no greater than `10m`. Connection and TLS settings apply when a new connection is needed; pooled connection reuse does not repeat those phases.
+Use Go duration strings such as `750ms`, `5s`, or `1m`. Each value must be greater than zero and no greater than `10m`. Connection and TLS settings apply when a new connection is needed; pooled connection reuse does not repeat those phases. Example:
+
+```yaml
+plugins:
+  upstream_proxy:
+    enabled: true
+    request_timeout: 30s
+    connect_timeout: 5s
+    tls_handshake_timeout: 5s
+    response_header_timeout: 10s
+```
+
 
 The legacy numeric `timeout` setting remains supported as seconds. It sets both `request_timeout` and `response_header_timeout`; explicitly supplied new settings override the corresponding legacy value. This preserves existing deployments while allowing operators to tune the phases independently.
 
