@@ -43,6 +43,23 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 - Retry count and retryable status policy are snapshotted for the duration of an individual request so a reload cannot change its retry budget halfway through that request.
 - Shutdown closes idle connections on the active transport. The runtime must stop accepting new work and drain in-flight requests before plugin teardown if graceful shutdown is required.
 
+## Upstream timeout policy
+
+The upstream proxy exposes independent, positive duration settings:
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| `request_timeout` | `30s` | Total plugin execution budget, including upstream I/O and retry backoff |
+| `connect_timeout` | `10s` | Establishing a new upstream connection |
+| `tls_handshake_timeout` | `10s` | TLS handshake on a new TLS connection |
+| `response_header_timeout` | `30s` | Waiting for upstream response headers after the request is written |
+
+Use Go duration strings such as `750ms`, `5s`, or `1m`. Each value must be greater than zero and no greater than `10m`. Connection and TLS settings apply when a new connection is needed; pooled connection reuse does not repeat those phases.
+
+The legacy numeric `timeout` setting remains supported as seconds. It sets both `request_timeout` and `response_header_timeout`; explicitly supplied new settings override the corresponding legacy value. This preserves existing deployments while allowing operators to tune the phases independently.
+
+The request timeout is exposed through the plugin's existing `Timeout()` contract. The proxy binds each upstream attempt to the engine execution context, so the engine's plugin deadline cancels transport I/O and retry backoff rather than merely stopping the engine's wait.
+
 ## Cancellation and errors
 
 The original request context is propagated to every attempt and to the backoff wait. A canceled request stops before another attempt. If cancellation occurs while an upstream attempt is in progress, Iket returns the context error without committing the reverse proxy's synthetic transport-error response as a misleading 502. Upstream transport failures are translated by the reverse proxy into a gateway-owned HTTP 502 response. If that response is committed successfully, proxy execution returns normally: the HTTP status and bounded telemetry represent the upstream failure, rather than reporting a second plugin execution error after the client has already received a response.
