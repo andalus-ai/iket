@@ -32,7 +32,13 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		retries = 0
 	}
 
-	baseRequest := request.Clone(request.Context())
+	requestContext := request.Context()
+	if ctx.Context != nil {
+		// The execution context carries the plugin-level total request deadline.
+		// Use it for upstream I/O so the engine timeout actually cancels transport work.
+		requestContext = ctx.Context
+	}
+	baseRequest := request.Clone(requestContext)
 	baseRequest.Header = request.Header.Clone()
 	baseRequest.URL = cloneURL(request.URL)
 	upgradeProtocol := baseRequest.Header.Get("Upgrade")
@@ -56,7 +62,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	transportError := false
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		transportError = false
-		if err := request.Context().Err(); err != nil {
+		if err := requestContext.Err(); err != nil {
 			return err
 		}
 		attemptRequest, err := cloneAttemptRequest(baseRequest)
@@ -81,7 +87,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		if recorder.overflow || !shouldRetryWithConfig(recorder.responseStatus(), attempt, configuredRetries, retryStatuses) || attempt+1 >= maxAttempts {
 			break
 		}
-		if err := waitRetryBackoff(request.Context(), attempt); err != nil {
+		if err := waitRetryBackoff(requestContext, attempt); err != nil {
 			return err
 		}
 	}
