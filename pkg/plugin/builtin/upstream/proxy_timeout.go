@@ -28,8 +28,8 @@ func parseProxyDuration(value interface{}, allowNumericSeconds bool) (time.Durat
 		}
 		parsed = time.Duration(typed * float64(time.Second))
 	case int:
-		if !allowNumericSeconds {
-			return 0, fmt.Errorf("expected a Go duration string")
+		if !allowNumericSeconds || typed <= 0 || int64(typed) > int64(maxProxyTimeout/time.Second) {
+			return 0, fmt.Errorf("duration must be greater than zero and at most %s", maxProxyTimeout)
 		}
 		parsed = time.Duration(typed) * time.Second
 	case int64:
