@@ -54,7 +54,7 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		priority:            10, // Low priority, runs in upstream phase
 		requestTimeout:        30 * time.Second,
 		connectTimeout:        10 * time.Second,
-		tlsHandshakeTimeout:   p.connectTimeout,
+		tlsHandshakeTimeout:   10 * time.Second,
 		responseHeaderTimeout: 30 * time.Second,
 		failure:             engine.FailureModeDeny,
 		preserveHost:        false,
@@ -425,7 +425,7 @@ func (p *UpstreamProxyPlugin) initializeTransport() {
 	p.transport = &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
-			Timeout:   10 * time.Second,
+			Timeout:   p.connectTimeout,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		ForceAttemptHTTP2:     true,
