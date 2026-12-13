@@ -79,7 +79,7 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		// A canceled client request must not turn the reverse proxy's synthetic
 		// transport-error response into a committed 502. Cancellation is an
 		// execution outcome, not an upstream response to retry or forward.
-		if err := request.Context().Err(); err != nil {
+		if err := requestContext.Err(); err != nil {
 			return err
 		}
 		final = recorder
