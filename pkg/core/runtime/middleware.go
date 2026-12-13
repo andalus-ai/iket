@@ -63,6 +63,9 @@ func (m *HTTPMiddleware) HandleRequest(w http.ResponseWriter, r *http.Request, r
 	execCtx.SetState("http_request", r)
 	execCtx.SetState("http_response", w)
 	execCtx.SetState("compiled_route", route)
+	// Publish the upstream as a narrow execution-state contract. The proxy
+	// plugin must not depend on compiler route types or their package graph.
+	execCtx.SetState("upstream_url", route.Upstream)
 	if service, ok := route.Metadata["service"].(string); ok {
 		execCtx.SetState("service_name", service)
 	}
