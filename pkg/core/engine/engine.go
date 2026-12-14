@@ -299,8 +299,14 @@ func (c *ExecutionContext) GetState(key string) (interface{}, bool) {
 
 // SetState stores a value in the execution state (thread-safe)
 func (c *ExecutionContext) SetState(key string, value interface{}) {
+	if c == nil {
+		return
+	}
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
+	if c.state == nil {
+		c.state = make(map[string]interface{})
+	}
 	c.state[key] = value
 }
 
