@@ -19,7 +19,10 @@ type UpstreamProxyPlugin struct {
 	// Base plugin properties
 	name     string
 	priority int
-	timeout  time.Duration
+	requestTimeout        time.Duration
+	connectTimeout        time.Duration
+	tlsHandshakeTimeout   time.Duration
+	responseHeaderTimeout time.Duration
 	failure  engine.FailureMode
 
 	// Proxy configuration
@@ -49,7 +52,10 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 	plugin := &UpstreamProxyPlugin{
 		name:                "upstream_proxy",
 		priority:            10, // Low priority, runs in upstream phase
-		timeout:             30 * time.Second,
+		requestTimeout:        30 * time.Second,
+		connectTimeout:        10 * time.Second,
+		tlsHandshakeTimeout:   10 * time.Second,
+		responseHeaderTimeout: 30 * time.Second,
 		failure:             engine.FailureModeDeny,
 		preserveHost:        false,
 		stripPath:           false,
@@ -88,7 +94,7 @@ func (p *UpstreamProxyPlugin) Priority() int {
 func (p *UpstreamProxyPlugin) Timeout() time.Duration {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return p.timeout
+	return p.requestTimeout
 }
 
 func (p *UpstreamProxyPlugin) OnFailure() engine.FailureMode {
@@ -98,6 +104,44 @@ func (p *UpstreamProxyPlugin) OnFailure() engine.FailureMode {
 func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+
+	requestTimeout := p.requestTimeout
+	connectTimeout := p.connectTimeout
+	tlsHandshakeTimeout := p.tlsHandshakeTimeout
+	responseHeaderTimeout := p.responseHeaderTimeout
+
+	// Preserve the legacy timeout setting as an alias for both the total
+	// plugin request budget and response-header wait. Explicit settings below
+	// take precedence when both old and new keys are supplied.
+	if value, ok := config["timeout"]; ok {
+		parsed, err := parseProxyDuration(value, true)
+		if err != nil {
+			return fmt.Errorf("invalid upstream proxy timeout: %w", err)
+		}
+		requestTimeout = parsed
+		responseHeaderTimeout = parsed
+	}
+	for _, setting := range []struct {
+		key string
+		target *time.Duration
+	}{
+		{key: "request_timeout", target: &requestTimeout},
+		{key: "connect_timeout", target: &connectTimeout},
+		{key: "tls_handshake_timeout", target: &tlsHandshakeTimeout},
+		{key: "response_header_timeout", target: &responseHeaderTimeout},
+	} {
+		if value, ok := config[setting.key]; ok {
+			parsed, err := parseProxyDuration(value, false)
+			if err != nil {
+				return fmt.Errorf("invalid upstream proxy %s: %w", setting.key, err)
+			}
+			*setting.target = parsed
+		}
+	}
+	p.requestTimeout = requestTimeout
+	p.connectTimeout = connectTimeout
+	p.tlsHandshakeTimeout = tlsHandshakeTimeout
+	p.responseHeaderTimeout = responseHeaderTimeout
 
 	// Enabled flag
 	if enabled, ok := config["enabled"].(bool); ok {
@@ -139,11 +183,6 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 		p.maxRetries = int(maxRetries)
 	}
 
-	// Timeout
-	if timeout, ok := config["timeout"].(float64); ok {
-		p.timeout = time.Duration(timeout) * time.Second
-	}
-
 	// Reinitialize transport with new settings
 	p.initializeTransport()
 
@@ -151,7 +190,10 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 		logging.Bool("preserve_host", p.preserveHost),
 		logging.Bool("strip_path", p.stripPath),
 		logging.Int("max_idle_conns", p.maxIdleConns),
-		logging.Duration("timeout", p.timeout),
+		logging.Duration("request_timeout", p.requestTimeout),
+		logging.Duration("connect_timeout", p.connectTimeout),
+		logging.Duration("tls_handshake_timeout", p.tlsHandshakeTimeout),
+		logging.Duration("response_header_timeout", p.responseHeaderTimeout),
 	)
 
 	return nil
@@ -383,16 +425,16 @@ func (p *UpstreamProxyPlugin) initializeTransport() {
 	p.transport = &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
-			Timeout:   10 * time.Second,
+			Timeout:   p.connectTimeout,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          p.maxIdleConns,
 		MaxIdleConnsPerHost:   p.maxIdleConnsPerHost,
 		IdleConnTimeout:       p.idleConnTimeout,
-		TLSHandshakeTimeout:   10 * time.Second,
+		TLSHandshakeTimeout:   p.tlsHandshakeTimeout,
 		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: p.timeout,
+		ResponseHeaderTimeout: p.responseHeaderTimeout,
 	}
 	// Close only idle connections on the retired transport. Requests that
 	// already captured it may complete using their active connections.
@@ -436,6 +478,10 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"max_idle_conns_per_host": p.maxIdleConnsPerHost,
 		"idle_conn_timeout":       p.idleConnTimeout.String(),
 		"max_retries":             p.maxRetries,
+		"request_timeout":         p.requestTimeout.String(),
+		"connect_timeout":         p.connectTimeout.String(),
+		"tls_handshake_timeout":   p.tlsHandshakeTimeout.String(),
+		"response_header_timeout": p.responseHeaderTimeout.String(),
 		"preserve_host":           p.preserveHost,
 		"strip_path":              p.stripPath,
 	}
