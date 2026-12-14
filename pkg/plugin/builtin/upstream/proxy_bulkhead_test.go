@@ -17,13 +17,13 @@ func TestProxyBulkheadRejectsSaturatedHostWithoutBlockingOtherHosts(t *testing.T
 	started := make(chan struct{}, 1)
 	releaseUpstream := make(chan struct{})
 	var releaseOnce sync.Once
-	defer releaseOnce.Do(func() { close(releaseUpstream) })
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		started <- struct{}{}
 		<-releaseUpstream
 		_, _ = io.WriteString(w, "slow-ok")
 	}))
 	defer slow.Close()
+	defer releaseOnce.Do(func() { close(releaseUpstream) })
 	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "fast-ok")
 	}))
