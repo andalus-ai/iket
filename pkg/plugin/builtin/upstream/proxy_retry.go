@@ -47,6 +47,10 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 	// so ReverseProxy can reconstruct Connection: Upgrade and run its upgrade
 	// handshake path; the response writer must then support http.Hijacker.
 	if upgradeProtocol != "" {
+		// ReverseProxy detects protocol upgrades from both headers. Restoring
+		// Upgrade alone is insufficient after hop-by-hop header sanitization:
+		// without Connection: Upgrade the request is sent as ordinary HTTP.
+		baseRequest.Header.Set("Connection", "Upgrade")
 		baseRequest.Header.Set("Upgrade", upgradeProtocol)
 	}
 
