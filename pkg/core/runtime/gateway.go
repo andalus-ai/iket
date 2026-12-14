@@ -636,6 +636,9 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 	if g.server == nil {
 		return nil
 	}
+	if parent == nil || parent.Err() != nil {
+		parent = context.Background()
+	}
 	ctx := parent
 	cancel := func() {}
 	if _, ok := ctx.Deadline(); !ok {
