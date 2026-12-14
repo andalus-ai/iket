@@ -24,6 +24,6 @@ The budget covers the matched proxy route's full execution pipeline, not just th
 
 ## Graceful shutdown
 
-Shutdown first closes the admission gate. Existing requests retain their leases and may complete. The HTTP server then stops accepting new connections and waits for active handlers. Iket also waits for admission leases because Go's server shutdown does not account for hijacked connections. The graceful wait is bounded to 30 seconds when the caller does not supply a deadline; after that, ordinary server connections are force-closed and shutdown reports a drain timeout. Hijacked streams must still cooperate with request cancellation or their own protocol-level close behavior.
+Shutdown first closes the admission gate. Existing requests retain their leases and may complete. The HTTP server then stops accepting new connections and waits for active handlers. The graceful wait is bounded to 30 seconds when the caller does not supply a deadline; after that, the server is force-closed.
 
 Each Gateway runtime instance enforces its own limit (normally one instance per process). Multiple Gateway instances in one process do not share this budget, and replicas do not share a distributed cluster-wide quota. Operators should size the per-replica value together with replica count, upstream connection limits, CPU, memory, and file-descriptor capacity.

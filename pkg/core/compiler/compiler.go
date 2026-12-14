@@ -42,6 +42,7 @@ type CompiledRoute struct {
 // GlobalConfig holds gateway-wide settings
 type GlobalConfig struct {
 	Port            int
+	MaxInFlightRequests int
 	DefaultTimeout  int64
 	MaxRequestSize  int64
 	EnableMetrics   bool
@@ -266,9 +267,18 @@ func (c *Compiler) getMethods(route provider.RouterConfig) []string {
 }
 
 // compileGlobals extracts global configuration
+// maxInFlightRequests uses a conservative process-local default when omitted.
+func maxInFlightRequests(configured int) int {
+	if configured <= 0 {
+		return 1000
+	}
+	return configured
+}
+
 func (c *Compiler) compileGlobals(snapshot *provider.ConfigSnapshot) *GlobalConfig {
 	return &GlobalConfig{
 		Port:            snapshot.Server.Port,
+		MaxInFlightRequests: maxInFlightRequests(snapshot.Server.MaxInFlightRequests),
 		DefaultTimeout:  30,
 		MaxRequestSize:  10 * 1024 * 1024, // 10MB
 		EnableMetrics:   true,
