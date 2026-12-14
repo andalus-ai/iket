@@ -649,6 +649,15 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 		_ = g.server.Close()
 		return fmt.Errorf("graceful gateway shutdown: %w", err)
 	}
+	// net/http does not include hijacked connections in Server.Shutdown's
+	// active-handler wait. The admission leases also cover upgraded proxy
+	// handlers, so wait for those to finish within the same bounded deadline.
+	if g.admission != nil {
+		if err := g.admission.Wait(ctx); err != nil {
+			_ = g.server.Close()
+			return fmt.Errorf("gateway request drain: %w", err)
+		}
+	}
 	return nil
 }
 
