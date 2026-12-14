@@ -34,6 +34,7 @@ type UpstreamProxyPlugin struct {
 	// Connection pooling
 	maxIdleConns        int
 	maxIdleConnsPerHost int
+	maxConnsPerHost     int
 	idleConnTimeout     time.Duration
 
 	// Retries
@@ -62,6 +63,7 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		addForwardedHeaders: true,
 		maxIdleConns:        100,
 		maxIdleConnsPerHost: 10,
+		maxConnsPerHost:     100,
 		idleConnTimeout:     90 * time.Second,
 		maxRetries:          0,
 		retryableStatuses: map[int]bool{
@@ -165,18 +167,31 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 		p.addForwardedHeaders = addHeaders
 	}
 
-	// Connection pool settings
-	if maxIdle, ok := config["max_idle_conns"].(float64); ok {
-		p.maxIdleConns = int(maxIdle)
+	// Connection pool settings are parsed before assignment so invalid
+	// limits cannot partially replace the active pool configuration.
+	maxIdleConns, err := configuredPoolLimit(config, "max_idle_conns", p.maxIdleConns, 1, 10000)
+	if err != nil {
+		return err
 	}
-
-	if maxIdlePerHost, ok := config["max_idle_conns_per_host"].(float64); ok {
-		p.maxIdleConnsPerHost = int(maxIdlePerHost)
+	maxIdleConnsPerHost, err := configuredPoolLimit(config, "max_idle_conns_per_host", p.maxIdleConnsPerHost, 1, 1000)
+	if err != nil {
+		return err
 	}
-
-	if idleTimeout, ok := config["idle_conn_timeout"].(float64); ok {
-		p.idleConnTimeout = time.Duration(idleTimeout) * time.Second
+	maxConnsPerHost, err := configuredPoolLimit(config, "max_conns_per_host", p.maxConnsPerHost, 1, 10000)
+	if err != nil {
+		return err
 	}
+	idleConnTimeout := p.idleConnTimeout
+	if value, ok := config["idle_conn_timeout"]; ok {
+		idleConnTimeout, err = parseProxyDuration(value, true)
+		if err != nil {
+			return fmt.Errorf("invalid upstream proxy idle_conn_timeout: %w", err)
+		}
+	}
+	p.maxIdleConns = maxIdleConns
+	p.maxIdleConnsPerHost = maxIdleConnsPerHost
+	p.maxConnsPerHost = maxConnsPerHost
+	p.idleConnTimeout = idleConnTimeout
 
 	// Retry configuration
 	if maxRetries, ok := config["max_retries"].(float64); ok {
@@ -431,6 +446,7 @@ func (p *UpstreamProxyPlugin) initializeTransport() {
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          p.maxIdleConns,
 		MaxIdleConnsPerHost:   p.maxIdleConnsPerHost,
+		MaxConnsPerHost:       p.maxConnsPerHost,
 		IdleConnTimeout:       p.idleConnTimeout,
 		TLSHandshakeTimeout:   p.tlsHandshakeTimeout,
 		ExpectContinueTimeout: 1 * time.Second,
@@ -476,6 +492,7 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 	return map[string]interface{}{
 		"max_idle_conns":          p.maxIdleConns,
 		"max_idle_conns_per_host": p.maxIdleConnsPerHost,
+		"max_conns_per_host":     p.maxConnsPerHost,
 		"idle_conn_timeout":       p.idleConnTimeout.String(),
 		"max_retries":             p.maxRetries,
 		"request_timeout":         p.requestTimeout.String(),
