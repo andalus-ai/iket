@@ -267,6 +267,14 @@ func (c *Compiler) getMethods(route provider.RouterConfig) []string {
 }
 
 // compileGlobals extracts global configuration
+// maxInFlightRequests uses a conservative process-local default when omitted.
+func maxInFlightRequests(configured int) int {
+	if configured <= 0 {
+		return 1000
+	}
+	return configured
+}
+
 func (c *Compiler) compileGlobals(snapshot *provider.ConfigSnapshot) *GlobalConfig {
 	return &GlobalConfig{
 		Port:            snapshot.Server.Port,
