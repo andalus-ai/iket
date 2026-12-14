@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bhangun/iket/pkg/config"
+	"github.com/bhangun/iket/pkg/core/admission"
 	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/provider"
@@ -29,6 +30,7 @@ type Gateway struct {
 
 	// Execution engine
 	engine *engine.Engine
+	admission *admission.Limiter
 
 	// Current compiled configuration (atomic swap)
 	current atomic.Value // *compiler.CompiledConfig
@@ -96,6 +98,7 @@ func NewGateway(deps Dependencies, version string) (*Gateway, error) {
 		configManager: deps.ConfigManager,
 		compiler:      comp,
 		engine:        eng,
+		admission:     admission.NewLimiter(1000),
 		router:        mux.NewRouter(),
 		logger:        deps.Logger,
 		metrics:       deps.Metrics,
@@ -200,6 +203,11 @@ func (g *Gateway) applyConfig(compiled *compiler.CompiledConfig) {
 		g.configHistory = g.configHistory[1:]
 	}
 	g.historyMu.Unlock()
+
+	// Update the process-local admission budget before publishing the config.
+	if g.admission != nil && compiled != nil && compiled.Globals != nil && compiled.Globals.MaxInFlightRequests > 0 {
+		g.admission.SetLimit(compiled.Globals.MaxInFlightRequests)
+	}
 
 	// Atomic swap
 	g.current.Store(compiled)
@@ -332,6 +340,22 @@ func (g *Gateway) handleRequest(w http.ResponseWriter, r *http.Request) {
 	if !route.Enabled {
 		g.writeError(w, "Route disabled", http.StatusServiceUnavailable)
 		return
+	}
+
+	// Admission control bounds aggregate in-flight gateway proxy work. Health,
+	// readiness, metrics, and management endpoints bypass this proxy handler.
+	if g.admission != nil {
+		release, rejection := g.admission.TryAcquire()
+		if rejection != admission.Accepted {
+			w.Header().Set("Retry-After", "1")
+			if rejection == admission.RejectedDraining {
+				g.writeError(w, "Gateway is shutting down", http.StatusServiceUnavailable)
+			} else {
+				g.writeError(w, "Gateway is at capacity", http.StatusServiceUnavailable)
+			}
+			return
+		}
+		defer release()
 	}
 
 	// Use HTTP middleware to handle the request
@@ -597,10 +621,29 @@ func (g *Gateway) Serve(ctx context.Context) error {
 	case err := <-errChan:
 		return err
 	case <-g.shutdown:
-		return g.server.Shutdown(ctx)
+		return g.shutdownHTTPServer(ctx)
 	case <-ctx.Done():
-		return g.server.Shutdown(context.Background())
+		return g.shutdownHTTPServer(context.Background())
 	}
+}
+
+// shutdownHTTPServer stops accepting connections and waits for active handlers.
+// It force-closes only after the bounded graceful-drain window expires.
+func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
+	if g.server == nil {
+		return nil
+	}
+	ctx := parent
+	cancel := func() {}
+	if _, ok := ctx.Deadline(); !ok {
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+	}
+	defer cancel()
+	if err := g.server.Shutdown(ctx); err != nil {
+		_ = g.server.Close()
+		return fmt.Errorf("graceful gateway shutdown: %w", err)
+	}
+	return nil
 }
 
 // Shutdown gracefully stops the gateway
@@ -613,6 +656,10 @@ func (g *Gateway) Shutdown() {
 		return
 	default:
 		close(g.shutdown)
+	}
+
+	if g.admission != nil {
+		g.admission.BeginDrain()
 	}
 
 	g.logger.Info("Gateway shutting down")
