@@ -43,6 +43,32 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 - Retry count and retryable status policy are snapshotted for the duration of an individual request so a reload cannot change its retry budget halfway through that request.
 - Shutdown closes idle connections on the active transport. The runtime must stop accepting new work and drain in-flight requests before plugin teardown if graceful shutdown is required.
 
+## Connection pool limits
+
+The proxy uses one reusable Go HTTP transport per plugin instance. Pool limits are applied per upstream host:
+
+| Setting | Default | Accepted range | Meaning |
+| --- | ---: | ---: | --- |
+| `max_idle_conns` | `100` | 1–10000 | Maximum idle connections retained across all hosts |
+| `max_idle_conns_per_host` | `10` | 1–1000 | Maximum idle connections retained for one host |
+| `max_conns_per_host` | `100` | 1–10000 | Maximum total connections per host, including dialing, active, and idle connections |
+| `idle_conn_timeout` | `90s` | positive, at most 10m | How long an idle connection may remain pooled |
+
+The total connection limit is enforced by Go's `http.Transport`; requests that exceed a host's limit wait for a connection slot and remain bounded by `request_timeout`. The idle connection cap is global to the transport, while the per-host limits apply independently to each upstream origin. These are per-plugin-instance limits, not a process-wide admission-control budget. If an installation configures many distinct upstream hosts or many proxy instances, it must still size overall request concurrency and file-descriptor limits.
+
+Example:
+
+```yaml
+plugins:
+  upstream_proxy:
+    max_idle_conns: 200
+    max_idle_conns_per_host: 20
+    max_conns_per_host: 100
+    idle_conn_timeout: 90s
+```
+
+Values are validated before transport replacement. Invalid pool settings fail initialization rather than silently converting fractional, negative, or excessively large values. A config reload creates a replacement transport and closes idle connections on the retired transport; active requests already using the previous transport may complete.
+
 ## Upstream timeout policy
 
 The upstream proxy exposes independent, positive duration settings:
