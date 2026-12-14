@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andalus-ai/iket/pkg/core/admission"
+	"github.com/bhangun/iket/pkg/core/admission"
 	"github.com/bhangun/iket/pkg/core/compiler"
 )
 
