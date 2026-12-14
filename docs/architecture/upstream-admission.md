@@ -26,4 +26,4 @@ The budget covers the matched proxy route's full execution pipeline, not just th
 
 Shutdown first closes the admission gate. Existing requests retain their leases and may complete. The HTTP server then stops accepting new connections and waits for active handlers. The graceful wait is bounded to 30 seconds when the caller does not supply a deadline; after that, the server is force-closed.
 
-Each gateway process or replica enforces its own limit. This is not a distributed cluster-wide quota. Operators should size the per-replica value together with replica count, upstream connection limits, CPU, memory, and file-descriptor capacity.
+Each Gateway runtime instance enforces its own limit (normally one instance per process). Multiple Gateway instances in one process do not share this budget, and replicas do not share a distributed cluster-wide quota. Operators should size the per-replica value together with replica count, upstream connection limits, CPU, memory, and file-descriptor capacity.
