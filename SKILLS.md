@@ -186,6 +186,8 @@ Checklist:
 - cap retry attempts and keep backoff cancellation-aware
 - configure request, connection, TLS handshake, and response-header timeouts independently using positive Go duration strings bounded to 10 minutes
 - bound idle and total upstream connections with validated `max_idle_conns`, `max_idle_conns_per_host`, and `max_conns_per_host` settings
+- isolate configured upstream authorities with bounded `max_in_flight_per_host` fail-fast admission; do not add unbounded host maps or waiter queues
+- verify saturation of one authority does not block a different authority, that 503 includes `Retry-After`, and that host-registry entries are reclaimed after leases drain
 - keep transport reuse per plugin instance; do not create a transport per request or introduce a global transport without clear ownership
 - test pool defaults, invalid limits, connection reuse, and per-host concurrency caps
 - keep the legacy numeric `timeout` alias compatible; explicit new timeout keys take precedence
