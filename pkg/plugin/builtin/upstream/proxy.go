@@ -280,6 +280,13 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	ctx.SetState("upstream_duration", duration)
 	ctx.SetState("upstream_url", upstream)
 	p.recordBackendTelemetry(ctx, duration, err)
+	if rejected, _ := ctx.GetState("upstream_admission_rejected"); rejected == true {
+		p.logger.Info("Upstream proxy admission rejected",
+			logging.String("request_id", ctx.RequestID),
+			logging.Duration("duration", duration),
+		)
+		return nil
+	}
 
 	if err != nil {
 		p.logger.Error("Upstream proxy failed",
@@ -302,6 +309,9 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 
 // proxyRequest delegates attempt isolation and response commitment to the retry helper.
 func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.ResponseWriter, r *http.Request, upstream *url.URL) error {
+	if upstream == nil || upstream.Host == "" {
+		return fmt.Errorf("upstream URL requires a host")
+	}
 	p.mu.RLock()
 	admission := p.hostAdmission
 	p.mu.RUnlock()
