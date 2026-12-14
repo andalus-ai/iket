@@ -316,7 +316,7 @@ func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.
 	admission := p.hostAdmission
 	p.mu.RUnlock()
 	if admission != nil {
-		release, accepted := admission.TryAcquire(upstream.Host)
+		release, accepted := admission.TryAcquire(upstreamAuthorityKey(upstream))
 		if !accepted {
 			if ctx != nil {
 				ctx.SetState("upstream_admission_rejected", true)
