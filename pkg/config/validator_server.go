@@ -14,7 +14,7 @@ func (r *ServerConfigRule) Validate(cfg *Config) error {
 	}
 
 	if cfg.Server.MaxInFlightRequests < 0 || cfg.Server.MaxInFlightRequests > 100000 {
-		return errors.NewValidationError("server.maxInFlightRequests", "must be between 1 and 100000 when set to a non-zero value")
+		return errors.NewValidationError("server.maxInFlightRequests", "must be zero (default) or between 1 and 100000")
 	}
 
 	if cfg.Server.ReadTimeout != "" {
