@@ -2,7 +2,6 @@ package backendpool
 
 import (
 	"sync"
-	"time"
 )
 
 // HealthPermit ties one request outcome to the exact circuit generation that
