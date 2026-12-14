@@ -156,6 +156,23 @@ Checklist:
 - For telemetry tests, record `telemetry.Event` values through the runtime gateway and assert bounded-history semantics; never fabricate empty-success or healthy outcomes.
 - Update `docs/architecture/management-runtime-contract.md` when a capability becomes available or its failure semantics change.
 
+## Skill: Runtime Admission and Shutdown Work
+
+Use this when touching:
+- `pkg/core/admission/*`
+- `pkg/core/runtime/gateway.go`
+- server-level concurrency configuration
+- gateway shutdown and request draining
+
+Checklist:
+- bound aggregate in-flight proxy work independently of per-host transport connection pools
+- reject overload immediately with a stable 503 response and `Retry-After`; do not create an unbounded waiter queue
+- ensure health, readiness, metrics, and management endpoints remain reachable during proxy saturation
+- stop new proxy admission before graceful shutdown and wait for active handlers within a bounded deadline
+- force-close only after the drain deadline expires
+- keep limiter counters process-local and describe that each gateway replica enforces its own budget
+- test saturation, release, configuration updates, concurrent drain, and timeout behavior
+
 ## Skill: Upstream Proxy and Retry Work
 
 Use this when touching:
