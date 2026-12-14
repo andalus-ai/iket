@@ -35,6 +35,8 @@ type UpstreamProxyPlugin struct {
 	maxIdleConns        int
 	maxIdleConnsPerHost int
 	maxConnsPerHost     int
+	maxInFlightPerHost  int
+	hostAdmission       *hostAdmission
 	idleConnTimeout     time.Duration
 
 	// Retries
@@ -64,6 +66,8 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		maxIdleConns:        100,
 		maxIdleConnsPerHost: 10,
 		maxConnsPerHost:     100,
+		maxInFlightPerHost:  100,
+		hostAdmission:       newHostAdmission(100, maxTrackedUpstreamHosts),
 		idleConnTimeout:     90 * time.Second,
 		maxRetries:          0,
 		retryableStatuses: map[int]bool{
@@ -181,6 +185,10 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
+	maxInFlightPerHost, err := configuredPoolLimit(config, "max_in_flight_per_host", p.maxInFlightPerHost, 1, 10000)
+	if err != nil {
+		return err
+	}
 	idleConnTimeout := p.idleConnTimeout
 	if value, ok := config["idle_conn_timeout"]; ok {
 		idleConnTimeout, err = parseProxyDuration(value, true)
@@ -191,6 +199,12 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	p.maxIdleConns = maxIdleConns
 	p.maxIdleConnsPerHost = maxIdleConnsPerHost
 	p.maxConnsPerHost = maxConnsPerHost
+	p.maxInFlightPerHost = maxInFlightPerHost
+	if p.hostAdmission == nil {
+		p.hostAdmission = newHostAdmission(maxInFlightPerHost, maxTrackedUpstreamHosts)
+	} else {
+		p.hostAdmission.SetLimit(maxInFlightPerHost)
+	}
 	p.idleConnTimeout = idleConnTimeout
 
 	// Retry configuration
@@ -207,6 +221,7 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 		logging.Int("max_idle_conns", p.maxIdleConns),
 		logging.Int("max_idle_conns_per_host", p.maxIdleConnsPerHost),
 		logging.Int("max_conns_per_host", p.maxConnsPerHost),
+		logging.Int("max_in_flight_per_host", p.maxInFlightPerHost),
 		logging.Duration("idle_conn_timeout", p.idleConnTimeout),
 		logging.Duration("request_timeout", p.requestTimeout),
 		logging.Duration("connect_timeout", p.connectTimeout),
@@ -265,6 +280,13 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	ctx.SetState("upstream_duration", duration)
 	ctx.SetState("upstream_url", upstream)
 	p.recordBackendTelemetry(ctx, duration, err)
+	if rejected, _ := ctx.GetState("upstream_admission_rejected"); rejected == true {
+		p.logger.Info("Upstream proxy admission rejected",
+			logging.String("request_id", ctx.RequestID),
+			logging.Duration("duration", duration),
+		)
+		return nil
+	}
 
 	if err != nil {
 		p.logger.Error("Upstream proxy failed",
@@ -287,6 +309,25 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 
 // proxyRequest delegates attempt isolation and response commitment to the retry helper.
 func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.ResponseWriter, r *http.Request, upstream *url.URL) error {
+	if upstream == nil || upstream.Host == "" {
+		return fmt.Errorf("upstream URL requires a host")
+	}
+	p.mu.RLock()
+	admission := p.hostAdmission
+	p.mu.RUnlock()
+	if admission != nil {
+		release, accepted := admission.TryAcquire(upstreamAuthorityKey(upstream))
+		if !accepted {
+			if ctx != nil {
+				ctx.SetState("upstream_admission_rejected", true)
+				ctx.SetState("upstream_status", http.StatusServiceUnavailable)
+			}
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "upstream is at capacity", http.StatusServiceUnavailable)
+			return nil
+		}
+		defer release()
+	}
 	return p.executeProxyAttempts(ctx, w, r, upstream)
 }
 
@@ -496,6 +537,7 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"max_idle_conns":          p.maxIdleConns,
 		"max_idle_conns_per_host": p.maxIdleConnsPerHost,
 		"max_conns_per_host":     p.maxConnsPerHost,
+		"max_in_flight_per_host": p.maxInFlightPerHost,
 		"idle_conn_timeout":       p.idleConnTimeout.String(),
 		"max_retries":             p.maxRetries,
 		"request_timeout":         p.requestTimeout.String(),
@@ -504,6 +546,7 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"response_header_timeout": p.responseHeaderTimeout.String(),
 		"preserve_host":           p.preserveHost,
 		"strip_path":              p.stripPath,
+		"upstream_admission":      p.hostAdmission.Snapshot(),
 	}
 }
 
@@ -518,7 +561,10 @@ func (p *UpstreamProxyPlugin) recordBackendTelemetry(ctx *engine.ExecutionContex
 	status, _ := statusCode.(int)
 	outcome := "success"
 	reason := ""
-	if proxyErr != nil {
+	if rejected, _ := ctx.GetState("upstream_admission_rejected"); rejected == true {
+		outcome = "failure"
+		reason = "upstream_capacity"
+	} else if proxyErr != nil {
 		outcome = "failure"
 		reason = "transport_error"
 	} else if transportFailure, _ := ctx.GetState("upstream_transport_error"); transportFailure == true {

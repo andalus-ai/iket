@@ -20,6 +20,7 @@ func TestInitializeAppliesBoundedConnectionPoolSettings(t *testing.T) {
 		"max_idle_conns": float64(250),
 		"max_idle_conns_per_host": float64(25),
 		"max_conns_per_host": float64(75),
+		"max_in_flight_per_host": float64(60),
 		"idle_conn_timeout": "45s",
 	}); err != nil {
 		t.Fatalf("initialize pool settings: %v", err)
@@ -33,6 +34,9 @@ func TestInitializeAppliesBoundedConnectionPoolSettings(t *testing.T) {
 	stats := plugin.GetStats()
 	if stats["max_conns_per_host"] != 75 {
 		t.Fatalf("max_conns_per_host stat = %v, want 75", stats["max_conns_per_host"])
+	}
+	if stats["max_in_flight_per_host"] != 60 {
+		t.Fatalf("max_in_flight_per_host stat = %v, want 60", stats["max_in_flight_per_host"])
 	}
 }
 
@@ -137,6 +141,20 @@ func TestMaxConnectionsPerHostBoundsConcurrentRequests(t *testing.T) {
 			}
 		case <-time.After(2 * time.Second):
 			t.Fatal("request did not complete after releasing connection slot")
+		}
+	}
+}
+
+func TestInitializeRejectsInvalidPerHostAdmissionLimit(t *testing.T) {
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	t.Cleanup(func() { _ = plugin.Close() })
+
+	for _, value := range []interface{}{float64(0), float64(-1), float64(1.5), float64(10001), "10"} {
+		if err := plugin.Initialize(map[string]interface{}{"max_in_flight_per_host": value}); err == nil {
+			t.Errorf("expected invalid max_in_flight_per_host %v to fail", value)
+		}
+		if got := plugin.GetStats()["max_in_flight_per_host"]; got != 100 {
+			t.Fatalf("invalid setting changed active limit: got %v, want 100", got)
 		}
 	}
 }

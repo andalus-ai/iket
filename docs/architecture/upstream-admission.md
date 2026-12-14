@@ -27,3 +27,21 @@ The budget covers the matched proxy route's full execution pipeline, not just th
 Shutdown first closes the admission gate. Existing requests retain their leases and may complete. The HTTP server then stops accepting new connections and waits for active handlers. The graceful wait is bounded to 30 seconds when the caller does not supply a deadline; after that, the server is force-closed.
 
 Each Gateway runtime instance enforces its own limit (normally one instance per process). Multiple Gateway instances in one process do not share this budget, and replicas do not share a distributed cluster-wide quota. Operators should size the per-replica value together with replica count, upstream connection limits, CPU, memory, and file-descriptor capacity.
+
+
+## Per-upstream bulkheads
+
+The upstream proxy plugin also applies a separate, non-blocking concurrency limit per normalized upstream authority (host and port). Configure it in the upstream proxy plugin settings:
+
+```yaml
+plugins:
+  - name: upstream_proxy
+    config:
+      max_in_flight_per_host: 100
+```
+
+The default is 100; valid values are 1–10000. This limit covers the complete proxy operation, including retries and retry backoff. When one authority reaches its limit, only new requests to that authority are rejected with HTTP 503 and `Retry-After: 1`; requests to other authorities can continue, subject to the gateway-wide admission limit.
+
+The per-plugin host registry is bounded to 1024 simultaneously active authorities. Idle entries are removed when their last lease is released. If that bound is reached, a new authority is rejected rather than expanding memory without limit. Authorities come from configured upstream targets, not request headers. The counters are local to one upstream proxy plugin instance and are not distributed across replicas.
+
+This is fail-fast bulkhead isolation, not a queued fair scheduler: there is no waiter queue and therefore no queue-wait latency or starvation guarantee. The aggregate operational snapshot exposes configured limit, active leases, tracked authorities, and rejected admissions without exposing hostnames.
