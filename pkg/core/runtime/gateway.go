@@ -630,6 +630,9 @@ func (g *Gateway) Serve(ctx context.Context) error {
 // shutdownHTTPServer stops accepting connections and waits for active handlers.
 // It force-closes only after the bounded graceful-drain window expires.
 func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
+	if g.admission != nil {
+		g.admission.BeginDrain()
+	}
 	if g.server == nil {
 		return nil
 	}
