@@ -38,9 +38,11 @@ func TestHostAdmissionBoundsTrackedHosts(t *testing.T) {
 	if got := admission.Snapshot()["tracked_hosts"]; got != 0 {
 		t.Fatalf("released host should be removed, got %d tracked hosts", got)
 	}
-	if _, ok := admission.TryAcquire("two.example:443"); !ok {
+	releaseSecond, ok := admission.TryAcquire("two.example:443")
+	if !ok {
 		t.Fatal("host should be admitted after a prior host is fully released")
 	}
+	releaseSecond()
 }
 
 func TestHostAdmissionReleaseIsIdempotent(t *testing.T) {
