@@ -168,6 +168,9 @@ Checklist:
 - never replay a request body unless `GetBody` is available
 - cap retry attempts and keep backoff cancellation-aware
 - configure request, connection, TLS handshake, and response-header timeouts independently using positive Go duration strings bounded to 10 minutes
+- bound idle and total upstream connections with validated `max_idle_conns`, `max_idle_conns_per_host`, and `max_conns_per_host` settings
+- keep transport reuse per plugin instance; do not create a transport per request or introduce a global transport without clear ownership
+- test pool defaults, invalid limits, connection reuse, and per-host concurrency caps
 - keep the legacy numeric `timeout` alias compatible; explicit new timeout keys take precedence
 - ensure upstream requests use the engine execution context so the total plugin deadline cancels transport I/O and retry backoff
 - bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
