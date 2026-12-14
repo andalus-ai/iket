@@ -20,6 +20,7 @@ func TestInitializeAppliesBoundedConnectionPoolSettings(t *testing.T) {
 		"max_idle_conns": float64(250),
 		"max_idle_conns_per_host": float64(25),
 		"max_conns_per_host": float64(75),
+		"max_in_flight_per_host": float64(60),
 		"idle_conn_timeout": "45s",
 	}); err != nil {
 		t.Fatalf("initialize pool settings: %v", err)
@@ -33,6 +34,9 @@ func TestInitializeAppliesBoundedConnectionPoolSettings(t *testing.T) {
 	stats := plugin.GetStats()
 	if stats["max_conns_per_host"] != 75 {
 		t.Fatalf("max_conns_per_host stat = %v, want 75", stats["max_conns_per_host"])
+	}
+	if stats["max_in_flight_per_host"] != 60 {
+		t.Fatalf("max_in_flight_per_host stat = %v, want 60", stats["max_in_flight_per_host"])
 	}
 }
 
