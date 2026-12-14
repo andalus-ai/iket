@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"net/url"
 	"sync"
 	"testing"
 )
@@ -104,4 +105,23 @@ func TestHostAdmissionLimitCanIncreaseAndDecrease(t *testing.T) {
 	}
 	release()
 	releaseSecond()
+}
+
+func TestUpstreamAuthorityKeyNormalizesDefaultPorts(t *testing.T) {
+	for _, raw := range []string{"http://EXAMPLE.com/path", "http://example.com:80/other"} {
+		parsed, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := upstreamAuthorityKey(parsed); got != "example.com:80" {
+			t.Errorf("authority key for %q = %q, want example.com:80", raw, got)
+		}
+	}
+	httpsURL, err := url.Parse("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := upstreamAuthorityKey(httpsURL); got != "example.com:443" {
+		t.Fatalf("HTTPS authority key = %q, want example.com:443", got)
+	}
 }
