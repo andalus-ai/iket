@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 func TestProxyBulkheadRejectsSaturatedHostWithoutBlockingOtherHosts(t *testing.T) {
 	started := make(chan struct{}, 1)
 	releaseUpstream := make(chan struct{})
+	var releaseOnce sync.Once
+	defer releaseOnce.Do(func() { close(releaseUpstream) })
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		started <- struct{}{}
 		<-releaseUpstream
@@ -74,7 +77,7 @@ func TestProxyBulkheadRejectsSaturatedHostWithoutBlockingOtherHosts(t *testing.T
 		t.Fatalf("unexpected independent upstream response: status=%d body=%q", independent.Code, independent.Body.String())
 	}
 
-	close(releaseUpstream)
+	releaseOnce.Do(func() { close(releaseUpstream) })
 	select {
 	case err := <-firstDone:
 		if err != nil {
