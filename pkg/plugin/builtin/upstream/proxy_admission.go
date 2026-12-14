@@ -1,11 +1,39 @@
 package upstream
 
 import (
+	"net"
+	"net/url"
 	"strings"
 	"sync"
 )
 
 const maxTrackedUpstreamHosts = 1024
+
+// upstreamAuthorityKey normalizes DNS case and default ports so equivalent
+// upstream URLs cannot bypass the same bulkhead by spelling the authority
+// differently (for example, example.com and example.com:80).
+func upstreamAuthorityKey(upstream *url.URL) string {
+	if upstream == nil {
+		return ""
+	}
+	host := strings.TrimSuffix(strings.ToLower(upstream.Hostname()), ".")
+	if host == "" {
+		return ""
+	}
+	port := upstream.Port()
+	if port == "" {
+		switch strings.ToLower(upstream.Scheme) {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	if port == "" {
+		return host
+	}
+	return net.JoinHostPort(host, port)
+}
 
 // hostAdmission is a bounded, process-local bulkhead. It deliberately rejects
 // excess work instead of queueing requests or retaining arbitrary host keys.
