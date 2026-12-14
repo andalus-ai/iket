@@ -383,4 +383,3 @@ func inspectDockerWizardPreset(path string) error {
 	fmt.Print(formatAdvancedDockerSummary(answers))
 	return nil
 }
- 
