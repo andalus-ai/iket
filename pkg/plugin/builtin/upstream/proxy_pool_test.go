@@ -144,3 +144,17 @@ func TestMaxConnectionsPerHostBoundsConcurrentRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestInitializeRejectsInvalidPerHostAdmissionLimit(t *testing.T) {
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	t.Cleanup(func() { _ = plugin.Close() })
+
+	for _, value := range []interface{}{float64(0), float64(-1), float64(1.5), float64(10001), "10"} {
+		if err := plugin.Initialize(map[string]interface{}{"max_in_flight_per_host": value}); err == nil {
+			t.Errorf("expected invalid max_in_flight_per_host %v to fail", value)
+		}
+		if got := plugin.GetStats()["max_in_flight_per_host"]; got != 100 {
+			t.Fatalf("invalid setting changed active limit: got %v, want 100", got)
+		}
+	}
+}
