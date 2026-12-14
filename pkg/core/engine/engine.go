@@ -74,9 +74,12 @@ func (e *Engine) SetDefaultTimeout(timeout time.Duration) {
 
 // Execute runs the complete compiled pipeline
 func (e *Engine) Execute(ctx *ExecutionContext, pipeline CompiledPipeline) error {
-	// Initialize execution context
+	// Initialize execution bookkeeping without discarding request metadata
+	// populated by HTTPMiddleware before the pipeline starts.
 	ctx.PhaseResults = make(map[Phase]*PhaseResult)
-	ctx.state = make(map[string]interface{})
+	if ctx.state == nil {
+		ctx.state = make(map[string]interface{})
+	}
 
 	// Execute each phase in order
 	for _, compiledPhase := range pipeline {

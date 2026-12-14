@@ -227,7 +227,7 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	}
 
 	// Extract upstream URL from route
-	upstream := p.getUpstreamURL(route)
+	upstream := upstreamURLFromContext(ctx, route)
 	if upstream == "" {
 		return fmt.Errorf("no upstream configured for route")
 	}
