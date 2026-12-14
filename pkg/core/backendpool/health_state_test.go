@@ -81,9 +81,16 @@ func TestHealthRegistryHalfOpenFailureReopensCircuit(t *testing.T) {
 	clock := &fakeClock{now: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
 	registry := NewHealthRegistry(clock)
 	policy := HealthPolicy{FailureThreshold: 3, Cooldown: 5 * time.Second}
-	if _, err := registry.RecordFailure("backend-a", policy); err != nil { t.Fatal(err) }
-	clock.Advance(5 * time.Second)
-	if ok, _, err := registry.Acquire("backend-a", policy); err != nil || !ok { t.Fatalf("Acquire() = %v, %v", ok, err) }
+	// Reach the configured threshold first so the cooldown actually starts.
+	for i := 0; i < policy.FailureThreshold; i++ {
+		if _, err := registry.RecordFailure("backend-a", policy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock.Advance(policy.Cooldown)
+	if ok, _, err := registry.Acquire("backend-a", policy); err != nil || !ok {
+		t.Fatalf("Acquire() = %v, %v", ok, err)
+	}
 	state, err := registry.RecordFailure("backend-a", policy)
 	if err != nil { t.Fatal(err) }
 	if state.Circuit != "open" || !state.OpenUntil.Equal(clock.Now().Add(policy.Cooldown)) { t.Fatalf("state = %#v, want reopened circuit", state) }
