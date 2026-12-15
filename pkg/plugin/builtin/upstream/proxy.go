@@ -367,8 +367,15 @@ func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL, requestID st
 		// Add response headers
 		resp.Header.Set("X-Gateway", "Iket")
 
-		// Remove hop-by-hop headers
-		p.removeHopByHopHeaders(resp.Header)
+		// A 101 response is the protocol-upgrade handshake. ReverseProxy
+		// validates and forwards its Connection/Upgrade headers after
+		// ModifyResponse returns, so preserve those two headers while still
+		// stripping unrelated hop-by-hop response headers.
+		if resp.StatusCode == http.StatusSwitchingProtocols {
+			p.removeHopByHopHeadersExceptUpgrade(resp.Header)
+		} else {
+			p.removeHopByHopHeaders(resp.Header)
+		}
 
 		return nil
 	}
@@ -445,6 +452,21 @@ func (p *UpstreamProxyPlugin) removeHopByHopHeaders(h http.Header) {
 	}
 
 	for _, header := range hopByHopHeaders {
+		h.Del(header)
+	}
+}
+
+// removeHopByHopHeadersExceptUpgrade removes hop-by-hop response headers while
+// retaining the two headers required to complete a 101 protocol upgrade.
+func (p *UpstreamProxyPlugin) removeHopByHopHeadersExceptUpgrade(h http.Header) {
+	for _, header := range []string{
+		"Keep-Alive",
+		"Proxy-Authenticate",
+		"Proxy-Authorization",
+		"Te",
+		"Trailers",
+		"Transfer-Encoding",
+	} {
 		h.Del(header)
 	}
 }
