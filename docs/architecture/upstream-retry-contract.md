@@ -120,3 +120,8 @@ Focused tests should cover retryable status recovery, exhausted retries, one-sho
 go test ./pkg/plugin/builtin/upstream
 go test ./...
 ```
+
+
+### Protocol upgrade header ordering
+
+Go's `httputil.ReverseProxy` removes hop-by-hop headers before invoking its legacy `Director`. The proxy therefore restores the negotiated `Connection: Upgrade` and `Upgrade` headers inside the Director, after the standard sanitization step. Restoring them only on the request before `ServeHTTP` is insufficient and causes WebSocket handshakes to be forwarded as ordinary HTTP requests. The end-to-end WebSocket echo test guards this ordering.
