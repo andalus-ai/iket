@@ -320,11 +320,11 @@ func TestRetryResponseWriterPreservesHijackForProtocolUpgrade(t *testing.T) {
 	if !destination.hijacked {
 		t.Fatal("expected underlying connection to be hijacked")
 	}
-	if destination.status != http.StatusSwitchingProtocols {
-		t.Fatalf("expected 101 response to be committed before hijack, got %d", destination.status)
+	if destination.status != 0 {
+		t.Fatalf("expected 101 response to be written through the hijacked connection, got ordinary response status %d", destination.status)
 	}
-	if got := destination.header.Get("Upgrade"); got != "websocket" {
-		t.Fatalf("expected upgrade header to be committed, got %q", got)
+	if got := destination.header.Get("Upgrade"); got != "" {
+		t.Fatalf("expected upgrade response headers not to be committed through the ordinary writer, got %q", got)
 	}
 }
 
