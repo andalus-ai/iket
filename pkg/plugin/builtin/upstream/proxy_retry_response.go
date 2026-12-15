@@ -67,15 +67,14 @@ func (w *retryResponseWriter) Flush() {
 }
 
 // Hijack preserves HTTP protocol upgrades (for example WebSocket) when the
-// underlying server response writer supports connection hijacking. The
-// buffered handshake is committed before ownership of the connection transfers.
+// underlying server response writer supports connection hijacking. ReverseProxy
+// writes the 101 response directly to the returned buffered connection, so do
+// not commit the retry buffer first: WriteHeader(101) would commit the ordinary
+// HTTP response and make the underlying connection impossible to hijack.
 func (w *retryResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	hijacker, ok := w.destination.(http.Hijacker)
 	if !ok {
 		return nil, nil, fmt.Errorf("underlying response writer does not support hijacking")
-	}
-	if err := w.commit(); err != nil {
-		return nil, nil, fmt.Errorf("commit response before hijack: %w", err)
 	}
 	return hijacker.Hijack()
 }
