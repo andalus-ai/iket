@@ -369,7 +369,6 @@ func buildGeneratedDockerConfigYAML(answers dockerWizardAnswers) (string, error)
 	return string(bytes), nil
 }
 
-
 func validateDockerWizardAnswers(answers dockerWizardAnswers) error {
 	if strings.TrimSpace(answers.ImageName) == "" {
 		return fmt.Errorf("generator validation: image name is required")
@@ -445,7 +444,6 @@ func validateDockerWizardAnswers(answers dockerWizardAnswers) error {
 
 	return nil
 }
-
 
 func applyGovernancePreset(policy map[string]interface{}, preset string) {
 	switch strings.TrimSpace(strings.ToLower(preset)) {
@@ -634,11 +632,6 @@ func formatDockerPreflightChecksBlock(indent string) string {
 	}
 	return strings.Join(lines, "\n") + "\n"
 }
-
-
-
-
-
 
 func normalizeDeploymentName(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
