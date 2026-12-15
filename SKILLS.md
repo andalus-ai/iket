@@ -224,7 +224,7 @@ go test ./...
 
 When changing response-writer wrappers or reverse-proxy request sanitization:
 - preserve optional HTTP interfaces used by net/http, especially Flusher and Hijacker
-- retain the Upgrade protocol token until httputil.ReverseProxy has detected the upgrade
+- restore `Connection: Upgrade` and `Upgrade` inside the ReverseProxy Director because ReverseProxy strips hop-by-hop headers before invoking it
 - ensure the buffered handshake is committed before hijacking the connection
 - verify the complete gateway path with an end-to-end WebSocket echo test
 - ensure flushing commits buffered bytes and permanently disables retries for that response

@@ -332,16 +332,28 @@ func (p *UpstreamProxyPlugin) proxyRequest(ctx *engine.ExecutionContext, w http.
 }
 
 // createReverseProxy creates a configured reverse proxy
-func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL, requestID string) *httputil.ReverseProxy {
+func (p *UpstreamProxyPlugin) createReverseProxy(upstream *url.URL, requestID string, upgradeProtocols ...string) *httputil.ReverseProxy {
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	p.mu.RLock()
 	proxy.Transport = p.transport
 	p.mu.RUnlock()
 
-	// Custom director to modify the request
+	upgradeProtocol := ""
+	if len(upgradeProtocols) > 0 {
+		upgradeProtocol = upgradeProtocols[0]
+	}
+
+	// ReverseProxy removes hop-by-hop headers before invoking Director. Restore
+	// the negotiated Upgrade headers here, after that sanitization, so protocol
+	// upgrades reach the upstream while ordinary requests remain sanitized.
 	defaultDirector := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		defaultDirector(req)
+
+		if upgradeProtocol != "" {
+			req.Header.Set("Connection", "Upgrade")
+			req.Header.Set("Upgrade", upgradeProtocol)
+		}
 
 		// Add custom headers
 		req.Header.Set("X-Gateway", "Iket")
