@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"time"
 
@@ -72,6 +73,10 @@ func (p *UpstreamProxyPlugin) executeProxyAttempts(ctx *engine.ExecutionContext,
 		attemptRequest, err := cloneAttemptRequest(baseRequest)
 		if err != nil {
 			return fmt.Errorf("prepare upstream retry request: %w", err)
+		}
+		if p.transportStats != nil {
+			traceContext := httptrace.WithClientTrace(attemptRequest.Context(), p.transportStats.trace())
+			attemptRequest = attemptRequest.WithContext(traceContext)
 		}
 
 		recorder := newRetryResponseWriter(w)
