@@ -44,7 +44,8 @@ type UpstreamProxyPlugin struct {
 	retryableStatuses map[int]bool
 
 	// Transport
-	transport *http.Transport
+	transport      *http.Transport
+	transportStats *proxyTransportStats
 
 	logger *logging.Logger
 	mu     sync.RWMutex
@@ -75,7 +76,8 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 			503: true,
 			504: true,
 		},
-		logger: logger,
+		logger:         logger,
+		transportStats: &proxyTransportStats{},
 	}
 
 	plugin.initializeTransport()
@@ -581,6 +583,7 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"preserve_host":           p.preserveHost,
 		"strip_path":              p.stripPath,
 		"upstream_admission":      p.hostAdmission.Snapshot(),
+		"transport_observations":  p.transportStats.snapshot(),
 	}
 }
 
