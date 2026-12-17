@@ -70,6 +70,18 @@ plugins:
 
 Values are validated before transport replacement. Invalid pool settings fail initialization rather than silently converting fractional, negative, or excessively large values. A config reload creates a replacement transport and closes idle connections on the retired transport; active requests already using the previous transport may complete.
 
+## Connection observations
+
+The proxy attaches a bounded `httptrace.ClientTrace` to each upstream attempt and exposes cumulative, process-local observations through the plugin's `GetStats()` result under `transport_observations`:
+
+- `connections_new_total` and `connections_reused_total` count connections returned by `GotConn`, classified by Go's `GotConnInfo.Reused`.
+- `connect_attempts_total`, `connect_succeeded_total`, and `connect_failed_total` count dial callbacks.
+- `tls_handshakes_total` and `tls_handshake_failed_total` count completed TLS handshake callbacks.
+- `connection_acquisitions_total` counts `GotConn` callbacks.
+- `connection_acquire_duration_ns_total` accumulates time between `GetConn` and `GotConn`; divide by acquisitions for a lifetime mean.
+
+Counters are cumulative for the lifetime of one plugin instance and include retry attempts. They are not reset by config reload. These observations do not expose active/idle pool occupancy: Go's `http.Transport` does not provide a supported public API for exact pool counts. Do not infer pool occupancy from reuse counters. The counters are suitable for operational diagnostics and later Prometheus export, but are not yet a Prometheus collector.
+
 ## Upstream timeout policy
 
 The upstream proxy exposes independent, positive duration settings:
