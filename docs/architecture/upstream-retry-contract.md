@@ -32,8 +32,9 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 
 - The retry response writer must preserve http.Flusher behavior. A flush commits the buffered response before forwarding the flush, after which retries are disabled.
 - The retry response writer must preserve http.Hijacker for HTTP protocol upgrades. It commits the handshake headers/status before transferring connection ownership.
-- Request sanitization must preserve the Upgrade protocol token until httputil.ReverseProxy has identified the upgrade. ReverseProxy is responsible for rebuilding the hop-by-hop Connection: Upgrade header for the upstream request.
-- Validate upgrades through a real HTTP server/client integration test (for example, a WebSocket echo), not only a mock response-writer unit test.
+- Request sanitization must preserve the Upgrade protocol token until httputil.ReverseProxy has identified the upgrade. Restore Connection: Upgrade and Upgrade inside the ReverseProxy Director, after its request-header sanitization.
+- For a 101 Switching Protocols response, ModifyResponse must preserve Connection and Upgrade so ReverseProxy can validate and forward the handshake. It may still remove unrelated hop-by-hop response headers.
+- Validate both directions through a real HTTP server/client integration test (for example, a WebSocket echo), not only a mock response-writer unit test.
 
 ## Configuration reload and transport lifecycle
 
