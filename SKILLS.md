@@ -190,6 +190,8 @@ Checklist:
 - verify saturation of one authority does not block a different authority, that 503 includes `Retry-After`, and that host-registry entries are reclaimed after leases drain
 - keep transport reuse per plugin instance; do not create a transport per request or introduce a global transport without clear ownership
 - test pool defaults, invalid limits, connection reuse, and per-host concurrency caps
+- use `httptrace` for measured new/reused connection, dial, TLS handshake, and connection-acquisition observations; never claim exact idle/active pool occupancy
+- keep transport observation counters cumulative per plugin instance, bounded, and free of hostnames, URLs, and raw errors
 - keep the legacy numeric `timeout` alias compatible; explicit new timeout keys take precedence
 - ensure upstream requests use the engine execution context so the total plugin deadline cancels transport I/O and retry backoff
 - bound per-attempt response buffering; stop retrying and stream once the buffer threshold or an explicit flush is reached
