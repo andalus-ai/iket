@@ -362,17 +362,6 @@ func splitCSVOverrideUpper(value string) []string {
 	return parts
 }
 
-func buildGenPresetCommandLongHelp() string {
-	return "Create or inspect Docker generator preset files.\n\n" +
-		"Supported override keys for `--set` and `--from-env`:\n  - " + strings.Join(supportedDockerPresetOverrideKeys, "\n  - ") + "\n\n" +
-		"Auth requirements:\n" + formatDockerAuthRequirementsBlock("  ") + "\n" +
-		"Preflight checks:\n" + formatDockerPreflightChecksBlock("  ") + "\n" +
-		"Examples:\n" +
-		"  iket gen preset --docker --auth-mode jwt --set deployment-name=team-a --output ./presets/team-a.yaml\n" +
-		"  iket gen preset --docker --from-env IKET_PRESET_ --stdout\n" +
-		"  iket gen preset --inspect ./presets/team-a.yaml"
-}
-
 func inspectDockerWizardPreset(path string) error {
 	answers, err := loadDockerWizardPreset(path)
 	if err != nil {
