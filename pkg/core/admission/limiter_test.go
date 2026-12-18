@@ -114,3 +114,50 @@ func TestLimiterSetLimitDoesNotInvalidateActiveLeases(t *testing.T) {
 		t.Fatalf("acquire after draining old leases = %v, want Accepted", result)
 	}
 }
+
+
+func TestLimiterDiagnosticsClassifyCapacityAndDrainRejections(t *testing.T) {
+	limiter := NewLimiter(1)
+	release, result := limiter.TryAcquire()
+	if result != Accepted { t.Fatal("expected initial admission") }
+	if _, result := limiter.TryAcquire(); result != RejectedCapacity { t.Fatal("expected capacity rejection") }
+
+	snapshot := limiter.Diagnostics()
+	if snapshot.Status != "saturated" || snapshot.Limit != 1 || snapshot.InFlight != 1 || snapshot.Available != 0 {
+		t.Fatalf("unexpected saturated snapshot: %+v", snapshot)
+	}
+	if snapshot.AcceptedTotal != 1 || snapshot.RejectedCapacityTotal != 1 || snapshot.RejectedDrainingTotal != 0 {
+		t.Fatalf("unexpected admission counters: %+v", snapshot)
+	}
+	release()
+	limiter.BeginDrain()
+	if _, result := limiter.TryAcquire(); result != RejectedDraining { t.Fatal("expected drain rejection") }
+	snapshot = limiter.Diagnostics()
+	if snapshot.Status != "draining" || !snapshot.Draining || snapshot.RejectedDrainingTotal != 1 {
+		t.Fatalf("unexpected draining snapshot: %+v", snapshot)
+	}
+}
+
+func TestLimiterDiagnosticsRemainConsistentAfterLimitReduction(t *testing.T) {
+	limiter := NewLimiter(3)
+	first, _ := limiter.TryAcquire()
+	second, _ := limiter.TryAcquire()
+	limiter.SetLimit(1)
+	snapshot := limiter.Diagnostics()
+	if snapshot.Status != "saturated" || snapshot.InFlight != 2 || snapshot.Available != 0 {
+		t.Fatalf("unexpected over-limit snapshot after reload: %+v", snapshot)
+	}
+	first()
+	second()
+	snapshot = limiter.Diagnostics()
+	if snapshot.Status != "healthy" || snapshot.Available != 1 {
+		t.Fatalf("unexpected snapshot after release: %+v", snapshot)
+	}
+}
+
+func TestNilLimiterDiagnosticsAreUnavailable(t *testing.T) {
+	var limiter *Limiter
+	if got := limiter.Diagnostics(); got.Status != "unavailable" {
+		t.Fatalf("nil limiter status = %q, want unavailable", got.Status)
+	}
+}
