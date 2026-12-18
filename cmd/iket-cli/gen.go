@@ -366,29 +366,6 @@ func validateDockerWizardAnswers(answers dockerWizardAnswers) error {
 	return nil
 }
 
-func applyGovernancePreset(policy map[string]interface{}, preset string) {
-	switch strings.TrimSpace(strings.ToLower(preset)) {
-	case "strict":
-		policy["enabled"] = true
-		policy["enforcedScopes"] = []string{"all"}
-		policy["requireLabel"] = true
-		policy["requireNoteForHighImpact"] = true
-		policy["requireChangeRefForHighImpact"] = true
-		policy["requireDifferentReviewerForProposals"] = true
-		policy["minApproversForHighImpactProposals"] = 1
-	case "standard":
-		policy["enabled"] = true
-		policy["enforcedScopes"] = []string{"all"}
-		policy["requireLabel"] = true
-		policy["requireNoteForHighImpact"] = false
-		policy["requireChangeRefForHighImpact"] = false
-		policy["requireDifferentReviewerForProposals"] = false
-		policy["minApproversForHighImpactProposals"] = 0
-	default:
-		policy["enabled"] = false
-	}
-}
-
 func printAdvancedDockerSummary(answers dockerWizardAnswers) {
 	fmt.Println()
 	fmt.Println("Generation summary")
