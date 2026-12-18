@@ -125,3 +125,59 @@ func TestUpstreamAuthorityKeyNormalizesDefaultPorts(t *testing.T) {
 		t.Fatalf("HTTPS authority key = %q, want example.com:443", got)
 	}
 }
+
+func TestHostAdmissionSnapshotDistinguishesRejectionReasons(t *testing.T) {
+	admission := newHostAdmission(1, 1)
+	release, ok := admission.TryAcquire("one.example:443")
+	if !ok {
+		t.Fatal("first request should be admitted")
+	}
+	if _, ok := admission.TryAcquire("one.example:443"); ok {
+		t.Fatal("same-host request should be rejected at capacity")
+	}
+	if _, ok := admission.TryAcquire("two.example:443"); ok {
+		t.Fatal("new host should be rejected at registry capacity")
+	}
+	if _, ok := admission.TryAcquire(""); ok {
+		t.Fatal("empty authority should be rejected")
+	}
+
+	snapshot := admission.Snapshot()
+	for key, want := range map[string]int{
+		"rejected": 3,
+		"rejected_capacity": 1,
+		"rejected_registry_capacity": 1,
+		"rejected_invalid_authority": 1,
+	} {
+		if got := snapshot[key]; got != want {
+			t.Errorf("%s = %d, want %d", key, got, want)
+		}
+	}
+	release()
+}
+
+func TestUpstreamProxyDiagnosticsExposeAggregateAdmissionState(t *testing.T) {
+	proxy := NewUpstreamProxyPlugin(nil)
+	proxy.hostAdmission.SetLimit(1)
+	release, ok := proxy.hostAdmission.TryAcquire("api.example:443")
+	if !ok {
+		t.Fatal("first request should be admitted")
+	}
+	defer release()
+	if _, ok := proxy.hostAdmission.TryAcquire("api.example:443"); ok {
+		t.Fatal("second request should be rejected")
+	}
+
+	diagnostics := proxy.Diagnostics()
+	if got := diagnostics["status"]; got != "saturated" {
+		t.Fatalf("diagnostics status = %v, want saturated", got)
+	}
+	warnings, ok := diagnostics["warning_codes"].([]string)
+	if !ok || len(warnings) == 0 || warnings[0] != "upstream_bulkhead_saturated" {
+		t.Fatalf("unexpected warning codes: %#v", diagnostics["warning_codes"])
+	}
+	admissionSnapshot, ok := diagnostics["upstream_admission"].(map[string]int)
+	if !ok || admissionSnapshot["rejected_capacity"] != 1 {
+		t.Fatalf("unexpected admission diagnostics: %#v", diagnostics["upstream_admission"])
+	}
+}

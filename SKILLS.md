@@ -241,3 +241,11 @@ When changing proxy configuration or transport lifecycle:
 - snapshot retry count and retryable status policy per request
 - synchronize Health, Timeout, GetStats, and Close with configuration replacement
 - run concurrent reload/request/health/close tests under go test -race
+
+
+### Upstream admission diagnostics
+
+- Implement the plugin `DiagnosticsReporter` contract for aggregate upstream operational state.
+- Distinguish per-authority saturation, bounded host-registry exhaustion, and invalid authority rejections.
+- Keep snapshots aggregate: never return hostnames, URLs, request IDs, or raw transport errors.
+- Document whether counters are cumulative, process-local, and plugin-instance scoped; do not imply distributed or durable totals.
