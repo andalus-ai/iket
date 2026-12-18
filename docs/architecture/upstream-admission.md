@@ -56,3 +56,12 @@ The upstream proxy implements the plugin diagnostics contract. The existing plug
 - bounded transport observations (new/reused connections, dial/TLS outcomes, and connection-acquisition duration)
 
 Diagnostic status is `saturated` while active leases meet or exceed the configured limit, `degraded` after rejections have been observed, and `healthy` otherwise. Warning codes are stable machine-readable values. These counters are process-local and cumulative for the plugin instance; they are not per-host breakdowns, durable totals, or cluster-wide values. Hostnames, URLs, request identifiers, and raw transport errors are never included.
+
+
+## Gateway-wide admission diagnostics
+
+The authenticated management endpoint `GET /api/v1/gateway/admission` returns a point-in-time snapshot of the runtime-wide proxy admission gate. It includes the configured limit, current in-flight leases, currently available slots, drain state, and cumulative accepted/capacity-rejected/drain-rejected totals.
+
+The status is `healthy`, `saturated`, `draining`, or `unavailable`. Stable warning codes distinguish current saturation and drain state from historical rejection observations. The counters are protected by the limiter's admission mutex, so each snapshot is internally consistent. This adds no telemetry recorder writes, allocations, or network calls to the request admission path beyond incrementing the corresponding bounded counters under the existing lock.
+
+The snapshot is local to one Gateway runtime instance and is not durable or cluster-wide. It contains no per-request, per-route, client, or upstream identifiers. Management access is governed by the existing `gateway.read` permission.
