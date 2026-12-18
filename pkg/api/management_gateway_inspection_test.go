@@ -11,212 +11,48 @@ import (
 	"github.com/bhangun/iket/pkg/logging"
 )
 
-func TestGetGatewayBackendsReturnsBackendStatuses(t *testing.T) {
-	cfg := &config.Config{
-		Server: config.ServerConfig{Port: 8080},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "identity",
-				Host: "http://identity-default:8080",
-				Routes: []config.RouterConfig{{
-					Path:    "/auth/{rest:.*}",
-					Methods: []string{"GET"},
-					Backends: []config.Backend{
-						{
-							URLPattern:      "/v1/{rest:.*}",
-							Host:            "http://identity-v1:8080",
-							Weight:          2,
-							HealthCheckPath: "/health",
-						},
-					},
-				}},
-			}},
-		}},
-	}
-	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
+func TestGetGatewayBackendsReturnsNotImplementedForPhaseRuntime(t *testing.T) {
+	gw, err := newRuntimeManagementTestGatewayWithError(&config.Config{Server: config.ServerConfig{Port: 8080}}, logging.NewLogger(false))
+	if err != nil { t.Fatalf("failed to create gateway: %v", err) }
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-
-	req := httptest.NewRequest("GET", "/api/v1/gateway/backends", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/backends", nil)
 	resp := httptest.NewRecorder()
 	api.getGatewayBackends(resp, req)
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	if resp.Code != http.StatusNotImplemented {
+		t.Fatalf("expected 501 for unsupported phase-runtime capability, got %d: %s", resp.Code, resp.Body.String())
 	}
-
-	var payload map[string]interface{}
-	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	backends, ok := payload["backends"].([]interface{})
-	if !ok || len(backends) != 1 {
-		t.Fatalf("expected one backend status entry, got %T len=%d", payload["backends"], len(backends))
-	}
-	entry := backends[0].(map[string]interface{})
-	if entry["service_name"] != "identity" {
-		t.Fatalf("expected service_name identity, got %v", entry["service_name"])
-	}
-	if entry["health_check_path"] != "/health" {
-		t.Fatalf("expected health_check_path /health, got %v", entry["health_check_path"])
+	if !strings.Contains(resp.Body.String(), "backend status reporting is not available in the phase-based runtime") {
+		t.Fatalf("expected explicit backend-status capability boundary, got %q", resp.Body.String())
 	}
 }
-
-func TestGetGatewayRoutePolicyReturnsResolvedInspection(t *testing.T) {
-	cfg := &config.Config{
-		Server: config.ServerConfig{Port: 8080},
-		AIPolicyPresets: map[string]config.AIPolicyPreset{
-			"org-safe": {
-				AllowedModels: []string{"gpt-4.1-mini"},
-			},
-		},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "agent",
-				Host: "http://agent-default:8080",
-				AIPolicyPresets: map[string]config.AIPolicyPreset{
-					"service-strict": {
-						RequiredRequestHeaders: []string{"X-Agent-Session"},
-					},
-				},
-				Routes: []config.RouterConfig{{
-					Path:                "/ai/chat",
-					Methods:             []string{"POST"},
-					AIPolicyPresetChain: []string{"org-safe"},
-					AIPolicyPreset:      "service-strict",
-					AllowedModels:       []string{"gpt-4.1"},
-					Backends: []config.Backend{
-						{URLPattern: "/"},
-					},
-				}},
-			}},
-		}},
-	}
-	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
+func TestGetGatewayRoutePolicyReturnsNotImplementedForPhaseRuntime(t *testing.T) {
+	gw, err := newRuntimeManagementTestGatewayWithError(&config.Config{Server: config.ServerConfig{Port: 8080}}, logging.NewLogger(false))
+	if err != nil { t.Fatalf("failed to create gateway: %v", err) }
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/route-policy?path=/ai/chat&method=POST&bucket_key=inspect", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/route-policy?path=/ai/chat&method=POST", nil)
 	resp := httptest.NewRecorder()
 	api.getGatewayRoutePolicy(resp, req)
-
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	if resp.Code != http.StatusNotImplemented {
+		t.Fatalf("expected 501 for unsupported phase-runtime capability, got %d: %s", resp.Code, resp.Body.String())
 	}
-	var payload struct {
-		Inspection struct {
-			ServiceName      string                   `json:"service_name"`
-			RoutePath        string                   `json:"route_path"`
-			Method           string                   `json:"method"`
-			AppliedPresets   []map[string]interface{} `json:"applied_presets"`
-			EffectivePolicy  map[string]interface{}   `json:"effective_policy"`
-			FieldSources     map[string]string        `json:"field_sources"`
-			AvailablePresets []string                 `json:"available_presets"`
-		} `json:"inspection"`
-	}
-	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if payload.Inspection.ServiceName != "agent" || payload.Inspection.RoutePath != "/ai/chat" || payload.Inspection.Method != "POST" {
-		t.Fatalf("unexpected inspection identity: %+v", payload.Inspection)
-	}
-	if len(payload.Inspection.AppliedPresets) != 2 {
-		t.Fatalf("expected two applied presets, got %+v", payload.Inspection.AppliedPresets)
-	}
-	if payload.Inspection.FieldSources["AllowedModels"] != "route" {
-		t.Fatalf("expected AllowedModels source route, got %+v", payload.Inspection.FieldSources)
-	}
-	if payload.Inspection.FieldSources["RequiredRequestHeaders"] != "preset:service-strict" {
-		t.Fatalf("expected RequiredRequestHeaders source preset:service-strict, got %+v", payload.Inspection.FieldSources)
-	}
-	models, ok := payload.Inspection.EffectivePolicy["AllowedModels"].([]interface{})
-	if !ok || len(models) != 1 || models[0] != "gpt-4.1" {
-		t.Fatalf("expected route override models, got %+v", payload.Inspection.EffectivePolicy["AllowedModels"])
+	if !strings.Contains(resp.Body.String(), "route policy inspection is not available in the phase-based runtime") {
+		t.Fatalf("expected explicit route-policy inspection capability boundary, got %q", resp.Body.String())
 	}
 }
-
-func TestDiffGatewayRoutePolicyReturnsChangedFields(t *testing.T) {
-	cfg := &config.Config{
-		Server: config.ServerConfig{Port: 8080},
-		Services: []config.ServiceConfig{{
-			Version: 1,
-			Services: []config.Service{{
-				Name: "agent",
-				Host: "http://agent-default:8080",
-				Routes: []config.RouterConfig{
-					{
-						Path:          "/ai/chat",
-						Methods:       []string{"POST"},
-						AllowedModels: []string{"gpt-4.1"},
-						Backends: []config.Backend{
-							{URLPattern: "/"},
-						},
-					},
-					{
-						Path:                   "/ai/search",
-						Methods:                []string{"POST"},
-						AllowedModels:          []string{"gpt-4.1-mini"},
-						RequiredRequestHeaders: []string{"X-Agent-Session"},
-						Backends: []config.Backend{
-							{URLPattern: "/"},
-						},
-					},
-				},
-			}},
-		}},
-		Security: config.SecurityConfig{
-			LimitAlertBucketClasses: map[string]config.LimitAlertBucketClassConfig{
-				"vip-jwt": {
-					KeyType:     "jwt_sub",
-					BucketRegex: "^vip-",
-				},
-			},
-		},
-	}
-	gw, err := newRuntimeManagementTestGatewayWithError(cfg, logging.NewLogger(false))
-	if err != nil {
-		t.Fatalf("failed to create gateway: %v", err)
-	}
+func TestDiffGatewayRoutePolicyReturnsNotImplementedForPhaseRuntime(t *testing.T) {
+	gw, err := newRuntimeManagementTestGatewayWithError(&config.Config{Server: config.ServerConfig{Port: 8080}}, logging.NewLogger(false))
+	if err != nil { t.Fatalf("failed to create gateway: %v", err) }
 	api := NewManagementAPI(gw, logging.NewLogger(false), nil)
-
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/gateway/route-policy/diff?from_path=/ai/chat&from_method=POST&to_path=/ai/search&to_method=POST", nil)
 	resp := httptest.NewRecorder()
 	api.diffGatewayRoutePolicy(resp, req)
-
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	if resp.Code != http.StatusNotImplemented {
+		t.Fatalf("expected 501 for unsupported phase-runtime capability, got %d: %s", resp.Code, resp.Body.String())
 	}
-	var payload struct {
-		Diff struct {
-			ChangedFieldCount int `json:"changed_field_count"`
-			ChangedFields     []struct {
-				Field string `json:"field"`
-			} `json:"changed_fields"`
-		} `json:"diff"`
-	}
-	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if payload.Diff.ChangedFieldCount < 2 {
-		t.Fatalf("expected at least two changed fields, got %+v", payload.Diff)
-	}
-	fieldNames := make(map[string]struct{}, len(payload.Diff.ChangedFields))
-	for _, entry := range payload.Diff.ChangedFields {
-		fieldNames[entry.Field] = struct{}{}
-	}
-	if _, ok := fieldNames["AllowedModels"]; !ok {
-		t.Fatalf("expected AllowedModels diff, got %+v", payload.Diff.ChangedFields)
-	}
-	if _, ok := fieldNames["RequiredRequestHeaders"]; !ok {
-		t.Fatalf("expected RequiredRequestHeaders diff, got %+v", payload.Diff.ChangedFields)
+	if !strings.Contains(resp.Body.String(), "route policy comparison is not available in the phase-based runtime") {
+		t.Fatalf("expected explicit route-policy comparison capability boundary, got %q", resp.Body.String())
 	}
 }
-
 func TestGetGatewayLimitClassDigestProfileReturnsResolvedInspection(t *testing.T) {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
