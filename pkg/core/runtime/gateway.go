@@ -253,6 +253,16 @@ func (g *Gateway) TelemetrySnapshot(since time.Time) telemetry.Snapshot {
 	return g.telemetry.Snapshot(since)
 }
 
+
+// AdmissionDiagnostics returns the process-local proxy admission snapshot.
+// It excludes request identifiers and other per-request data.
+func (g *Gateway) AdmissionDiagnostics() admission.DiagnosticsSnapshot {
+	if g == nil || g.admission == nil {
+		return (&admission.Limiter{}).Diagnostics()
+	}
+	return g.admission.Diagnostics()
+}
+
 // GetRouter returns the gateway's HTTP router
 func (g *Gateway) GetRouter() *mux.Router {
 	return g.router

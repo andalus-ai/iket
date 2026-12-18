@@ -53,3 +53,17 @@ func TestGatewayRejectsProxyRequestAfterDrainBegins(t *testing.T) {
 		t.Fatalf("expected draining rejection, got status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+
+func TestGatewayAdmissionDiagnosticsExposeRuntimeLimiter(t *testing.T) {
+	limiter := admission.NewLimiter(1)
+	release, result := limiter.TryAcquire()
+	if result != admission.Accepted { t.Fatal("expected admission") }
+	if _, result := limiter.TryAcquire(); result != admission.RejectedCapacity { t.Fatal("expected capacity rejection") }
+	gateway := &Gateway{admission: limiter}
+	snapshot := gateway.AdmissionDiagnostics()
+	if snapshot.Status != "saturated" || snapshot.Limit != 1 || snapshot.InFlight != 1 || snapshot.RejectedCapacityTotal != 1 {
+		t.Fatalf("unexpected gateway admission diagnostics: %+v", snapshot)
+	}
+	release()
+}

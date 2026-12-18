@@ -249,3 +249,11 @@ When changing proxy configuration or transport lifecycle:
 - Distinguish per-authority saturation, bounded host-registry exhaustion, and invalid authority rejections.
 - Keep snapshots aggregate: never return hostnames, URLs, request IDs, or raw transport errors.
 - Document whether counters are cumulative, process-local, and plugin-instance scoped; do not imply distributed or durable totals.
+
+
+### Gateway-wide admission diagnostics
+
+- Use the limiter's aggregate diagnostics snapshot for configured capacity, in-flight leases, available slots, drain state, and cumulative accepted/rejected counts.
+- Keep admission counters synchronized with the admission decision under the limiter lock; do not add telemetry writes, network calls, per-request labels, or unbounded maps to the hot path.
+- Preserve process-local semantics and distinguish current saturation/draining from historical rejection counters.
+- Protect the management endpoint with the explicit `gateway.read` permission and keep health/readiness/metrics/management routes outside proxy admission.
