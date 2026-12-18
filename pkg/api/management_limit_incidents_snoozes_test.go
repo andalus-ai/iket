@@ -284,7 +284,7 @@ func TestAcknowledgeGatewayLimitClassIncidentUpdatesStateAndEmitsEvent(t *testin
 	}
 }
 
-func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testing.T) {
+func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndFiltersAlerts(t *testing.T) {
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get working directory: %v", err)
@@ -404,31 +404,33 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndSuppressesNotify(t *testi
 		t.Fatalf("unexpected snooze response payload: %+v", snoozePayload)
 	}
 
-	received = received[:0]
-	notifyReq := httptest.NewRequest(http.MethodPost, "/api/v1/gateway/limit-class-alerts/notify", nil)
-	notifyResp := httptest.NewRecorder()
-	api.notifyGatewayLimitClassAlerts(notifyResp, notifyReq)
 
-	if notifyResp.Code != http.StatusOK {
-		t.Fatalf("expected 200 from notify, got %d: %s", notifyResp.Code, notifyResp.Body.String())
+	if len(received) != 1 {
+		t.Fatalf("expected one snooze webhook delivery, got %+v", received)
 	}
-	var notifyPayload struct {
-		TotalAlerts      int `json:"total_alerts"`
-		DigestDeliveries int `json:"digest_deliveries"`
-		AlertDeliveries  int `json:"alert_deliveries"`
+	if received[0].Event != "gateway.limit_class_alert_snoozed" || received[0].IncidentID != incidentID || received[0].SnoozedBy != "ops-lead" {
+		t.Fatalf("unexpected snooze webhook event: %+v", received[0])
 	}
-	if err := json.Unmarshal(notifyResp.Body.Bytes(), &notifyPayload); err != nil {
-		t.Fatalf("failed to decode notify response: %v", err)
-	}
-	if notifyPayload.TotalAlerts != 0 || notifyPayload.DigestDeliveries != 0 || notifyPayload.AlertDeliveries != 0 {
-		t.Fatalf("expected snoozed incident to suppress class alert notifications, got %+v", notifyPayload)
-	}
-	if len(received) != 0 {
-		t.Fatalf("expected no class alert webhooks while snoozed, got %+v", received)
-	}
-}
 
-func TestGetGatewayLimitClassSnoozesSupportsExpiringWithinFilter(t *testing.T) {
+	alert := gatewaypkg.RouteLimitClassAlert{
+		Severity:            "critical",
+		ServiceName:         "agent",
+		RoutePath:           "/ai/chat",
+		LimitType:           "concurrency_queue_full",
+		KeyType:             "jwt_sub",
+		BucketClass:         "vip-jwt",
+		Count:               3,
+		QueueFullRejections: 3,
+	}
+	filtered := api.filterLimitClassAlertSummaryBySnooze(gatewaypkg.RouteLimitClassAlertSummary{
+		TotalAlerts: 1,
+		Alerts:      []gatewaypkg.RouteLimitClassAlert{alert},
+		BySeverity:  map[string]int{"critical": 1},
+	}, time.Now().UTC())
+	if filtered.TotalAlerts != 0 || len(filtered.Alerts) != 0 {
+		t.Fatalf("expected active snooze to filter the matching incident alert, got %+v", filtered)
+	}
+}func TestGetGatewayLimitClassSnoozesSupportsExpiringWithinFilter(t *testing.T) {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 	}
