@@ -45,3 +45,14 @@ The default is 100; valid values are 1–10000. This limit covers the complete p
 The per-plugin host registry is bounded to 1024 simultaneously active authorities. Idle entries are removed when their last lease is released. If that bound is reached, a new authority is rejected rather than expanding memory without limit. Authorities come from configured upstream targets, not request headers. The counters are local to one upstream proxy plugin instance and are not distributed across replicas.
 
 This is fail-fast bulkhead isolation, not a queued fair scheduler: there is no waiter queue and therefore no queue-wait latency or starvation guarantee. The aggregate operational snapshot exposes configured limit, active leases, tracked authorities, and rejected admissions without exposing hostnames.
+
+
+## Admission diagnostics
+
+The upstream proxy implements the plugin diagnostics contract. The existing plugin detail and status management responses expose an aggregate snapshot containing:
+
+- configured per-authority concurrency limit, current active leases, and active tracked-authority count
+- cumulative rejected admissions split into per-authority saturation, bounded-registry exhaustion, and invalid/empty authority
+- bounded transport observations (new/reused connections, dial/TLS outcomes, and connection-acquisition duration)
+
+Diagnostic status is `saturated` while active leases meet or exceed the configured limit, `degraded` after rejections have been observed, and `healthy` otherwise. Warning codes are stable machine-readable values. These counters are process-local and cumulative for the plugin instance; they are not per-host breakdowns, durable totals, or cluster-wide values. Hostnames, URLs, request identifiers, and raw transport errors are never included.
