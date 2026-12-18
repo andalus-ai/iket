@@ -257,3 +257,11 @@ When changing proxy configuration or transport lifecycle:
 - Keep admission counters synchronized with the admission decision under the limiter lock; do not add telemetry writes, network calls, per-request labels, or unbounded maps to the hot path.
 - Preserve process-local semantics and distinguish current saturation/draining from historical rejection counters.
 - Protect the management endpoint with the explicit `gateway.read` permission and keep health/readiness/metrics/management routes outside proxy admission.
+
+
+### Prometheus runtime admission metrics
+
+- Publish the global admission snapshot from the runtime scrape handler; do not add metric updates or allocations to each request admission decision.
+- Export current capacity/in-flight/available/draining state as gauges and cumulative accepted/rejected observations as monotonic counters.
+- Keep status labels to a fixed enum and never add route, host, URL, client, tenant, request ID, or raw error labels.
+- Refresh gauges at scrape time and test repeated scrapes do not double-count cumulative limiter snapshots.
