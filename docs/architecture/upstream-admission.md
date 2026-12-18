@@ -65,3 +65,15 @@ The authenticated management endpoint `GET /api/v1/gateway/admission` returns a 
 The status is `healthy`, `saturated`, `draining`, or `unavailable`. Stable warning codes distinguish current saturation and drain state from historical rejection observations. The counters are protected by the limiter's admission mutex, so each snapshot is internally consistent. This adds no telemetry recorder writes, allocations, or network calls to the request admission path beyond incrementing the corresponding bounded counters under the existing lock.
 
 The snapshot is local to one Gateway runtime instance and is not durable or cluster-wide. It contains no per-request, per-route, client, or upstream identifiers. Management access is governed by the existing `gateway.read` permission.
+
+
+## Prometheus admission metrics
+
+The runtime's existing /metrics endpoint exports gateway-wide admission metrics from the same limiter snapshot as the management diagnostics endpoint:
+
+- gateway_admission_limit, gateway_admission_in_flight, and gateway_admission_available are point-in-time gauges.
+- gateway_admission_draining is a 0/1 gauge.
+- gateway_admission_status{status="healthy|saturated|draining|unavailable"} is a one-hot status gauge with a fixed label set.
+- gateway_admission_accepted_total, gateway_admission_rejected_capacity_total, and gateway_admission_rejected_draining_total are cumulative counters.
+
+The metrics are refreshed when /metrics is scraped, so gauge values represent the latest scrape-time snapshot. Counter deltas are applied exactly once per observed snapshot; if a runtime limiter is replaced and its cumulative values restart lower, the exported Prometheus counters remain monotonic. Metrics are process-local. No route, host, client, tenant, request, or error labels are added.
