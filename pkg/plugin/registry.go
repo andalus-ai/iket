@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/bhangun/iket/pkg/core/engine"
@@ -100,16 +101,28 @@ func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 	return plugin, nil
 }
 
-// List returns all registered plugin names
+// List returns the names of all registered plugin factories and instances.
+//
+// Names are deduplicated and sorted so management responses and callers that
+// expose the inventory have deterministic output. Directly registered
+// instances are included even when they do not have a factory.
 func (r *Registry) List() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	names := make([]string, 0, len(r.factories))
+	seen := make(map[string]struct{}, len(r.factories)+len(r.plugins))
 	for name := range r.factories {
-		names = append(names, name)
+		seen[name] = struct{}{}
+	}
+	for name := range r.plugins {
+		seen[name] = struct{}{}
 	}
 
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	return names
 }
 
