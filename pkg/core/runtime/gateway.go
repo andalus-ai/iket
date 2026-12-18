@@ -546,6 +546,7 @@ func (g *Gateway) readinessHandler(w http.ResponseWriter, r *http.Request) {
 // metricsHandler exposes Prometheus metrics
 func (g *Gateway) metricsHandler(w http.ResponseWriter, r *http.Request) {
 	if g.metrics != nil {
+		g.metrics.SetAdmissionDiagnostics(g.AdmissionDiagnostics())
 		g.metrics.ServeHTTP(w, r)
 	} else {
 		w.WriteHeader(http.StatusNotImplemented)
