@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -54,4 +55,38 @@ func TestRegistryFactoryCreatesPlugin(t *testing.T) {
 func TestRegistryGetUnknownPlugin(t *testing.T) {
 	registry := newRegistryTestRegistry()
 	if _, err := registry.Get("missing"); err == nil { t.Fatal("expected unknown plugin error") }
+}
+
+func TestRegistryListIncludesFactoriesAndRegisteredInstancesInStableOrder(t *testing.T) {
+	registry := newRegistryTestRegistry()
+	if err := registry.RegisterFactory("factory-plugin", func(_ *logging.Logger, _ map[string]interface{}) (engine.PhasePlugin, error) {
+		return &registryPhaseTestPlugin{name: "factory-plugin"}, nil
+	}); err != nil {
+		t.Fatalf("register factory: %v", err)
+	}
+	if err := registry.Register(&registryPhaseTestPlugin{name: "instance-plugin"}); err != nil {
+		t.Fatalf("register instance: %v", err)
+	}
+
+	want := []string{"factory-plugin", "instance-plugin"}
+	if got := registry.List(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("List() = %v, want %v", got, want)
+	}
+}
+
+func TestRegistryListDeduplicatesFactoryAndInstanceNames(t *testing.T) {
+	registry := newRegistryTestRegistry()
+	if err := registry.RegisterFactory("shared-plugin", func(_ *logging.Logger, _ map[string]interface{}) (engine.PhasePlugin, error) {
+		return &registryPhaseTestPlugin{name: "shared-plugin"}, nil
+	}); err != nil {
+		t.Fatalf("register factory: %v", err)
+	}
+	if err := registry.Register(&registryPhaseTestPlugin{name: "shared-plugin"}); err != nil {
+		t.Fatalf("register instance with shared name: %v", err)
+	}
+
+	want := []string{"shared-plugin"}
+	if got := registry.List(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("List() = %v, want %v", got, want)
+	}
 }
