@@ -1,8 +1,6 @@
 package main
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestApplyGeneratedAuthConfig(t *testing.T) {
 	tests := []struct {
