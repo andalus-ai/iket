@@ -90,10 +90,13 @@ func isSensitiveConfigKey(key string) bool {
 	if name == "authorization" || name == "credential" || name == "credentials" {
 		return true
 	}
-	for _, marker := range []string{"secret", "password", "passwd", "token", "apikey", "privatekey", "accesskey"} {
-		if strings.Contains(name, marker) {
+	if strings.Contains(name, "secret") || strings.Contains(name, "privatekey") {
+		return true
+	}
+	for _, suffix := range []string{"password", "passwd", "token", "apikey", "accesskey"} {
+		if strings.HasSuffix(name, suffix) {
 			return true
 		}
 	}
-	return name == "clientkey"
+	return name == "token" || name == "clientkey"
 }
