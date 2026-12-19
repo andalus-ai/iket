@@ -86,14 +86,14 @@ func isSensitiveConfigKey(key string) bool {
 			normalized.WriteRune(r)
 		}
 	}
-	switch normalized.String() {
-	case "secret", "secretkey", "password", "passwd", "token",
-		"accesstoken", "refreshtoken", "apikey", "clientsecret",
-		"privatekey", "clientkey", "accesskey", "credential",
-		"credentials", "authorization", "bearertoken", "signingsecret",
-		"jwtsecret":
+	name := normalized.String()
+	if name == "authorization" || name == "credential" || name == "credentials" {
 		return true
-	default:
-		return false
 	}
+	for _, marker := range []string{"secret", "password", "passwd", "token", "apikey", "privatekey", "accesskey"} {
+		if strings.Contains(name, marker) {
+			return true
+		}
+	}
+	return name == "clientkey"
 }
