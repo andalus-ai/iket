@@ -69,6 +69,10 @@ Checklist:
 - verify enrollment token expiry, one-time redemption, and revocation behavior
 - verify the active-to-consumed record transition is atomic across processes sharing the token directory
 - never log enrollment token secrets, CSR private keys, or CA private keys
+- require absolute HTTPS enrollment and resulting management URLs; reject HTTP, URL userinfo, and fragments
+- disable redirects for enrollment and mTLS management clients so tokens and client identities cannot be forwarded
+- apply a bounded enrollment timeout and response-body limit
+- explicitly enforce `0600` on managed client private keys and `0700` on managed context directories, including pre-existing paths
 - enforce bounded enrollment request bodies and document edge rate limiting
 - update install and security architecture docs when behavior changes
 - improve CLI errors if the likely operator fix is obvious

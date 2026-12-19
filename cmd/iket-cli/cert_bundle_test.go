@@ -106,3 +106,77 @@ func TestAnnotateVerifyContextErrorAddsSANHint(t *testing.T) {
 		t.Fatalf("expected SAN guidance in error, got: %v", err)
 	}
 }
+
+ 
+func TestInstallCertBundleTightensExistingPrivateKeyPermissions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	targetDir := filepath.Join(home, ".iket", "certs", "contexts", "prod")
+	if err := os.MkdirAll(targetDir, 0755); err != nil {
+		t.Fatalf("create managed directory: %v", err)
+	}
+	existingKey := filepath.Join(targetDir, "client.key")
+	if err := os.WriteFile(existingKey, []byte("old-key"), 0644); err != nil {
+		t.Fatalf("write existing key: %v", err)
+	}
+
+	sourceDir := t.TempDir()
+	for name, content := range map[string]string{
+		"ca.crt": "ca",
+		"client.crt": "cert",
+		"client.key": "new-key",
+	} {
+		if err := os.WriteFile(filepath.Join(sourceDir, name), []byte(content), 0644); err != nil {
+			t.Fatalf("write source %s: %v", name, err)
+		}
+	}
+
+	ctx, err := installCertBundle("prod", certBundle{
+		CAFile: filepath.Join(sourceDir, "ca.crt"),
+		CertFile: filepath.Join(sourceDir, "client.crt"),
+		KeyFile: filepath.Join(sourceDir, "client.key"),
+	})
+	if err != nil {
+		t.Fatalf("install bundle: %v", err)
+	}
+	info, err := os.Stat(ctx.KeyFile)
+	if err != nil {
+		t.Fatalf("stat installed key: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("expected installed private key mode 0600, got %04o", got)
+	}
+	dirInfo, err := os.Stat(filepath.Dir(ctx.KeyFile))
+	if err != nil {
+		t.Fatalf("stat managed directory: %v", err)
+	}
+	if got := dirInfo.Mode().Perm(); got != 0700 {
+		t.Fatalf("expected managed directory mode 0700, got %04o", got)
+	}
+}
+
+func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	targetDir := filepath.Join(home, ".iket", "certs", "contexts", "remote")
+	if err := os.MkdirAll(targetDir, 0755); err != nil {
+		t.Fatalf("create managed directory: %v", err)
+	}
+	keyPath := filepath.Join(targetDir, "client.key")
+	if err := os.WriteFile(keyPath, []byte("old-key"), 0644); err != nil {
+		t.Fatalf("write existing key: %v", err)
+	}
+
+	ctx, err := writeManagedContextCerts("remote", "ca", "cert", "private-key")
+	if err != nil {
+		t.Fatalf("write managed context certs: %v", err)
+	}
+	info, err := os.Stat(ctx.KeyFile)
+	if err != nil {
+		t.Fatalf("stat installed key: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("expected installed private key mode 0600, got %04o", got)
+	}
+}

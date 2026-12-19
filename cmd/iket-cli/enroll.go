@@ -11,10 +11,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -78,7 +80,7 @@ func initEnrollCmd(rootCmd *cobra.Command) {
 				if err != nil {
 					return err
 				}
-				if err := os.WriteFile(tokenOutput, data, 0600); err != nil {
+				if err := writeManagedFile(tokenOutput, data, 0600); err != nil {
 					return err
 				}
 				fmt.Printf("Enrollment token saved to %s\n", tokenOutput)
@@ -164,12 +166,16 @@ func initEnrollCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
+			contextServerURL := firstNonEmptyString(respData.ServerURL, bundle.ServerURL)
+			if _, err := validateEnrollmentHTTPSURL(contextServerURL, "server_url returned by enrollment"); err != nil {
+				return err
+			}
 			installed, err := writeManagedContextCerts(useContextName, respData.CAPEM, respData.CertPEM, keyPEM)
 			if err != nil {
 				return err
 			}
 			ctx := Context{
-				ServerURL:  firstNonEmptyString(respData.ServerURL, bundle.ServerURL),
+				ServerURL:  contextServerURL,
 				CAFile:     installed.CAFile,
 				CertFile:   installed.CertFile,
 				KeyFile:    installed.KeyFile,
@@ -278,6 +284,16 @@ type enrollmentRedeemResponse struct {
 }
 
 func redeemEnrollment(bundle enrollmentBundle, csrPEM string) (enrollmentRedeemResponse, error) {
+	if strings.TrimSpace(bundle.Token) == "" {
+		return enrollmentRedeemResponse{}, fmt.Errorf("enrollment token is required")
+	}
+	if _, err := validateEnrollmentHTTPSURL(bundle.EnrollURL, "enroll_url"); err != nil {
+		return enrollmentRedeemResponse{}, err
+	}
+	if _, err := validateEnrollmentHTTPSURL(bundle.ServerURL, "server_url"); err != nil {
+		return enrollmentRedeemResponse{}, err
+	}
+
 	payload := map[string]interface{}{
 		"token":      bundle.Token,
 		"csr_pem":    csrPEM,
@@ -288,23 +304,25 @@ func redeemEnrollment(bundle enrollmentBundle, csrPEM string) (enrollmentRedeemR
 		return enrollmentRedeemResponse{}, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, bundle.EnrollURL, bytes.NewReader(body))
+	enrollURL, _ := validateEnrollmentHTTPSURL(bundle.EnrollURL, "enroll_url")
+	req, err := http.NewRequest(http.MethodPost, enrollURL.String(), bytes.NewReader(body))
 	if err != nil {
 		return enrollmentRedeemResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{}
-	if strings.HasPrefix(strings.ToLower(bundle.EnrollURL), "https://") {
-		tlsConfig := &tls.Config{}
-		if bundle.CAPEM != "" {
-			pool := x509.NewCertPool()
-			if !pool.AppendCertsFromPEM([]byte(bundle.CAPEM)) {
-				return enrollmentRedeemResponse{}, fmt.Errorf("failed to parse ca_pem from token bundle")
-			}
-			tlsConfig.RootCAs = pool
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if bundle.CAPEM != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(bundle.CAPEM)) {
+			return enrollmentRedeemResponse{}, fmt.Errorf("failed to parse ca_pem from token bundle")
 		}
-		client.Transport = &http.Transport{TLSClientConfig: tlsConfig}
+		tlsConfig.RootCAs = pool
+	}
+	client := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: tlsConfig},
+		Timeout: 30 * time.Second,
+		CheckRedirect: rejectHTTPRedirect,
 	}
 
 	resp, err := client.Do(req)
@@ -312,17 +330,28 @@ func redeemEnrollment(bundle enrollmentBundle, csrPEM string) (enrollmentRedeemR
 		return enrollmentRedeemResponse{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return enrollmentRedeemResponse{}, fmt.Errorf("enrollment endpoint returned HTTP redirect (%d); redirects are disabled for credential safety", resp.StatusCode)
+	}
 
+	const maxEnrollmentResponseBytes = 1 << 20
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxEnrollmentResponseBytes+1))
+	if err != nil {
+		return enrollmentRedeemResponse{}, err
+	}
+	if len(responseBody) > maxEnrollmentResponseBytes {
+		return enrollmentRedeemResponse{}, fmt.Errorf("enrollment response exceeds %d bytes", maxEnrollmentResponseBytes)
+	}
 	var wrapper struct {
 		Data  enrollmentRedeemResponse `json:"data"`
 		Error struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&wrapper); err != nil {
+	if err := json.Unmarshal(responseBody, &wrapper); err != nil {
 		return enrollmentRedeemResponse{}, err
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		if wrapper.Error.Message != "" {
 			return enrollmentRedeemResponse{}, errors.New(wrapper.Error.Message)
 		}
@@ -338,4 +367,16 @@ func firstNonEmptyString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+ 
+func validateEnrollmentHTTPSURL(raw, label string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", label, err)
+	}
+	if parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+		return nil, fmt.Errorf("%s must be an absolute HTTPS URL without userinfo or a fragment", label)
+	}
+	return parsed, nil
 }

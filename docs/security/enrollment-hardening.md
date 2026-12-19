@@ -164,3 +164,24 @@ token before it can be redeemed.
 - Rotate/revoke issued client certificates through the existing CA and
   certificate lifecycle; token revocation does not revoke certificates already
   issued.
+
+ 
+## CLI enrollment transport and local key storage
+
+The CLI accepts enrollment and resulting management URLs only as absolute
+HTTPS URLs. Enrollment requests use normal certificate-chain and hostname
+verification, a 30-second overall timeout, and a 1 MiB response limit. HTTP
+redirects are rejected rather than followed: the one-time token and CSR must
+not be forwarded to a different endpoint, even when a redirect appears
+convenient. The management API client also rejects redirects because its
+transport may hold an mTLS client identity.
+
+The CLI stores managed context private keys with mode `0600` and their
+containing context directory with mode `0700`. These modes are explicitly
+applied when files or directories already exist; creation modes alone do not
+tighten existing permissions. Enrollment token bundle output files are also
+written with mode `0600`.
+
+Do not use plain HTTP for remote enrollment or management. For local
+development, use a separately configured non-enrollment context only when the
+operator explicitly accepts the lack of transport encryption.
