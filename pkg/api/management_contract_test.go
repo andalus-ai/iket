@@ -173,3 +173,40 @@ func formatContractDiff(values []string) string {
 	}
 	return strings.Join(values, ", ")
 }
+
+func TestParseDocumentedManagementEndpointsRejectsInvalidInventory(t *testing.T) {
+	tests := []struct {
+		name       string
+		document   string
+		wantError  bool
+	}{
+		{
+			name: "duplicate endpoint",
+			document: "| GET | `/gateway/status` | viewer | Status |\n" +
+				"| GET | `/gateway/status` | viewer | Duplicate |\n",
+			wantError: true,
+		},
+		{
+			name: "unknown role",
+			document: "| POST | `/routes` | maintainer | Create route |\n",
+			wantError: true,
+		},
+		{
+			name: "valid endpoint",
+			document: "| GET | `/gateway/status` | viewer | Status |\n",
+			wantError: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := parseDocumentedManagementEndpoints(test.document)
+			if test.wantError && err == nil {
+				t.Fatal("expected invalid endpoint inventory to be rejected")
+			}
+			if !test.wantError && err != nil {
+				t.Fatalf("expected valid endpoint inventory, got error: %v", err)
+			}
+		})
+	}
+}
