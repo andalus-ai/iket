@@ -430,7 +430,9 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndFiltersAlerts(t *testing.
 	if filtered.TotalAlerts != 0 || len(filtered.Alerts) != 0 {
 		t.Fatalf("expected active snooze to filter the matching incident alert, got %+v", filtered)
 	}
-}func TestGetGatewayLimitClassSnoozesSupportsExpiringWithinFilter(t *testing.T) {
+}
+
+func TestGetGatewayLimitClassSnoozesSupportsExpiringWithinFilter(t *testing.T) {
 	cfg := &config.Config{
 		Server: config.ServerConfig{Port: 8080},
 	}
