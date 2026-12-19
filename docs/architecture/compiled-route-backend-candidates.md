@@ -26,7 +26,7 @@ services:
 - IDs are logical identities. Do not derive them from hostnames or URLs; endpoint
   rotation must not reset backend health or selection state.
 - A zero or omitted weight defaults to 1. Negative weights are rejected.
-- A service-wide `host` remains valid for routes without a backend list.
+- A service-wide `host` remains required by the current runtime as the compatibility upstream; routes without candidates continue to use it.
 - A single configured backend may omit its ID and host to use a deterministic
   route-scoped ID and the service host for compatibility.
 
