@@ -176,7 +176,7 @@ func TestHostScaffoldProtectsCredentialsAndRequiresDatabaseURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read host config: %v", err)
 	}
-	if strings.Contains(string(config), "iket:iket@") || !strings.Contains(string(config), "IKET_POSTGRES_URL:?") {
+	if strings.Contains(string(config), "iket:iket@") || !strings.Contains(string(config), `postgres_url: "${IKET_POSTGRES_URL}"`) {
 		t.Fatal("host config must not contain predictable database credentials and must require IKET_POSTGRES_URL")
 	}
 	env, err := os.ReadFile(layout.envPath)
