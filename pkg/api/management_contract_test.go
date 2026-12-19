@@ -41,6 +41,13 @@ func TestManagementAPIDocumentationMatchesRegisteredRoutes(t *testing.T) {
 			return nil
 		}
 
+		// Optional enterprise/plugin routes are registered through the
+		// named extension helper. They have their own extension contract and
+		// are intentionally excluded from the community API inventory.
+		if strings.HasPrefix(route.GetName(), "iket.permission:") {
+			return nil
+		}
+
 		for _, method := range methods {
 			// OPTIONS is a CORS preflight catch-all, not a documented API
 			// operation. It is deliberately handled before auth middleware.
