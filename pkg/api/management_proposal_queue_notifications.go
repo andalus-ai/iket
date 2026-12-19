@@ -49,6 +49,7 @@ func (api *ManagementAPI) reconcileProposalQueueDigestNotifications(now time.Tim
 			continue
 		}
 		digest := buildProposalQueueDigestEventData(snapshot)
+		digest["environment"] = environment
 		checksum := proposalQueueDigestChecksum(digest)
 		attention, _ := digest["attention_required"].(map[string]interface{})
 		slaBreachCount := intValue(attention["sla_breach_count"])
