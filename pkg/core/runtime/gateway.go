@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -630,6 +631,9 @@ func (g *Gateway) Serve(ctx context.Context) error {
 	// Wait for shutdown or error
 	select {
 	case err := <-errChan:
+		if shutdownErr := g.shutdownHTTPServer(context.Background()); shutdownErr != nil {
+			return errors.Join(err, shutdownErr)
+		}
 		return err
 	case <-g.shutdown:
 		return g.shutdownHTTPServer(ctx)
@@ -645,8 +649,11 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 		g.admission.BeginDrain()
 	}
 	if g.server == nil {
+		if g.registry != nil {
+			return g.registry.CloseAll()
+		}
 		return nil
-	}
+}
 	if parent == nil || parent.Err() != nil {
 		parent = context.Background()
 	}
@@ -667,6 +674,13 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 		if err := g.admission.Wait(ctx); err != nil {
 			_ = g.server.Close()
 			return fmt.Errorf("gateway request drain: %w", err)
+		}
+	}
+	// Plugin transports and other resources are closed only after ordinary
+	// handlers and admission-tracked upgraded connections have drained.
+	if g.registry != nil {
+		if err := g.registry.CloseAll(); err != nil {
+			return fmt.Errorf("close gateway plugins: %w", err)
 		}
 	}
 	return nil
