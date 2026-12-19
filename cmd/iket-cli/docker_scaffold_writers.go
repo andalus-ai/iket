@@ -7,23 +7,23 @@ import (
 	"strings"
 )
 
-func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
+func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
 	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
 	configContent := fmt.Sprintf(prebuiltConfigTemplate, adminPassword)
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, timezone)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, databasePassword, httpPort, httpsPort, enrollmentPort, timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+	if err := os.WriteFile(layout.configPath, []byte(configContent), 0600); err != nil {
 		return err
 	}
 	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
 		return err
 	}
 	if withEnv {
-		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+		if err := os.WriteFile(layout.envPath, []byte(envContent), 0600); err != nil {
 			return err
 		}
 	}
@@ -47,7 +47,7 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 	fmt.Printf("  - %s\n", layout.logsDir)
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  1. Keep %s private; its bootstrap credentials are already configured.\n", layout.configPath)
 	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
 	if withEnv {
 		fmt.Printf("  3. Adjust %s if you want different ports, image tags, database credentials, or UID/GID mapping.\n", layout.envPath)
