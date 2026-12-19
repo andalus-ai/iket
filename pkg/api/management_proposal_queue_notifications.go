@@ -178,5 +178,3 @@ func (api *ManagementAPI) autoNotifyProposalQueueDigestNotifications() {
 	}
 }
 
-// Keep the policy type in this file's API explicit: reconciliation is driven
-// by the proposal queue notification policy, not by webhook configuration.
