@@ -215,7 +215,7 @@ func ensureDefaultScaffold(configPath, servicesPath string, storage config.Stora
 				return nil, err
 			}
 		}
-		if err := os.WriteFile(configPath, []byte(configContent), 0600); err != nil {
+		if err := writeFileWithPermissions(configPath, []byte(configContent), 0600); err != nil {
 			return nil, err
 		}
 		created = append(created, configPath)
@@ -305,7 +305,7 @@ func backupFileIfExists(path string) error {
 		return err
 	}
 	timestamp := backupTimestampNow().Format("20060102-150405")
-	return os.WriteFile(path+"."+timestamp+".bak", data, 0600)
+	return writeFileWithPermissions(path+"."+timestamp+".bak", data, 0600)
 }
 
 func printFileIfExists(path string, label string) {
