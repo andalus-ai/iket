@@ -8,17 +8,17 @@ Get up and running in seconds with our ultimate installer:
 
 **Full Gateway Setup:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash
 ```
 
 **CLI Only (for remote administration):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash -s -- --cli-only
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash -s -- --cli-only
 ```
 
 **From Source (optional):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash -s -- --from-source
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash -s -- --from-source
 ```
 
 Prebuilt release assets are published for:
@@ -56,25 +56,25 @@ Uses the local toolchain to clone and build from source. Use this if you are con
 ### Ubuntu / Debian / Linux Mint
 The installer uses `apt-get` to automatically install requirements.
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash
 ```
 
 ### Fedora / RHEL / CentOS
 The installer uses `dnf` or `yum` to automatically install requirements.
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash
 ```
 
 ### Arch Linux
 The installer uses `pacman` to automatically install requirements.
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash
 ```
 
 ### macOS
 The installer uses `Homebrew` to automatically install requirements.
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash
 ```
 
 ---
@@ -87,7 +87,7 @@ If you prefer to install manually or don't have internet access on the target ma
 
 ```bash
 # Prerequisites: Go 1.23+, Make, OpenSSL
-git clone https://github.com/bhangun/iket.git
+git clone https://github.com/andalus-ai/iket.git
 cd iket
 
 # Build binaries
@@ -181,7 +181,9 @@ security:
     generateSharedClient: false
   enableBasicAuth: true
   basicAuthUsers:
-    admin: "change-this-password"
+    admin: "${IKET_ADMIN_PASSWORD}"
+  basicAuthRoles:
+    admin: admin
   mutationPolicy:
     enabled: false
     enforcedScopes: ["all"]
@@ -202,9 +204,12 @@ storage:
   mirror_files: true
 ```
 
-Then start the container:
+Before starting, create a protected `.env` file (do not commit it) and provide the required bootstrap secrets. At minimum, set `IKET_ADMIN_PASSWORD`, `IKET_CLIENT_SECRET`, and `IKET_API_KEY` to strong, unique values. If HS* JWT validation is enabled, also set `IKET_JWT_SECRET`. The generated scaffold wires these values into the container; if you maintain Compose manually, pass the variables through explicitly.
+
+Then validate and start the container:
 
 ```bash
+docker compose config
 docker compose up -d
 ```
 
@@ -897,7 +902,7 @@ To manage an Iket Gateway from your local computer or a different admin machine:
 ### 1. Install `iket` on Client Machine
 Run the installer with the `--cli-only` flag:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash -s -- --cli-only
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/install.sh | bash -s -- --cli-only
 ```
 
 ### 2. Copy Certificates from Server (if using mTLS)
@@ -933,22 +938,22 @@ iket gateway status
 
 ```bash
 # Safe default: remove binaries/service, keep ~/.iket state
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/uninstall.sh | bash
 ```
 
 ```bash
 # Remove binaries/service and create a backup archive first
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/uninstall.sh | bash -s -- --backup
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/uninstall.sh | bash -s -- --backup
 ```
 
 ```bash
 # Full removal: backup first, then remove ~/.iket state too
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/uninstall.sh | bash -s -- --backup --purge-state
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/uninstall.sh | bash -s -- --backup --purge-state
 ```
 
 ```bash
 # Preview what would happen without changing anything
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/uninstall.sh | bash -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/andalus-ai/iket/main/scripts/uninstall.sh | bash -s -- --dry-run
 ```
 
 The uninstall script removes:
