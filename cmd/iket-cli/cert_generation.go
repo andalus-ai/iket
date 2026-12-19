@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
-	"encoding/pem"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,6 +95,9 @@ func validateManagedClientIdentity(ctx Context, now time.Time) error {
 	if _, err := tls.LoadX509KeyPair(ctx.CertFile, ctx.KeyFile); err != nil {
 		return fmt.Errorf("client certificate/private key mismatch: %w", err)
 	}
+	if !ca.IsCA || !ca.BasicConstraintsValid || ca.KeyUsage&x509.KeyUsageCertSign == 0 {
+		return fmt.Errorf("configured CA certificate is not a valid certificate-signing CA")
+	}
 	if now.Before(ca.NotBefore) || !now.Before(ca.NotAfter) {
 		return fmt.Errorf("configured CA certificate is not currently valid")
 	}
@@ -129,13 +131,3 @@ func discardStagedManagedContextCerts(name string, ctx Context) {
 	_ = os.RemoveAll(certDir)
 }
 
-// Keep the compile-time reference to the PEM decoder close to the staging
-// boundary: malformed or non-certificate PEM must fail before publication.
-func validateCertificatePEM(data string) error {
-	block, _ := pem.Decode([]byte(data))
-	if block == nil || block.Type != "CERTIFICATE" {
-		return fmt.Errorf("no CERTIFICATE PEM block found")
-	}
-	_, err := x509.ParseCertificate(block.Bytes)
-	return err
-}
