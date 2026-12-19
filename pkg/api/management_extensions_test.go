@@ -39,7 +39,7 @@ func TestRegisterManagementRouteExtensionMountsRoute(t *testing.T) {
 	registerManagementRouteExtensionForTest(t, "test.mount", func(api *ManagementAPI, router *mux.Router) {
 		router.HandleFunc("/enterprise/ping", func(w http.ResponseWriter, r *http.Request) {
 			api.writeJSON(w, map[string]string{"status": "ok"})
-		}).Methods(http.MethodGet).Name("iket.permission:viewer")
+		}).Methods(http.MethodGet).Name("iket.permission:gateway.read")
 	})
 
 	router := newSecureManagementExtensionTestRouter(t)
@@ -68,7 +68,7 @@ func TestRegisterManagementRouteExtensionCanUseCapabilityGuard(t *testing.T) {
 	registerManagementRouteExtensionForTest(t, "test.capability_guard", func(api *ManagementAPI, router *mux.Router) {
 		router.HandleFunc("/enterprise/billing", api.WithCapability(app.CapabilityBillingIntegration, func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
-		})).Methods(http.MethodGet).Name("iket.permission:viewer")
+		})).Methods(http.MethodGet).Name("iket.permission:gateway.read")
 	})
 
 	router := newSecureManagementExtensionTestRouter(t)
