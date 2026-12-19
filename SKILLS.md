@@ -280,3 +280,10 @@ Checklist:
 - On drain timeout, force-close the server and report the timeout; do not run plugin cleanup while requests may still be using plugin resources.
 - Aggregate and return plugin close errors without skipping later plugin cleanup.
 - Test concurrent/repeated shutdown, close errors, lazy factory races, and runtime integration.
+### Upstream proxy Prometheus metrics
+
+- Export only aggregate per-plugin admission and `httptrace` observations through the runtime scrape path.
+- Never add host, URL, route, tenant, client, request ID, or raw error labels.
+- Use the registry's non-creating instance lookup during scrapes; metrics reads must not instantiate plugins.
+- Treat transport counters as plugin-instance-local cumulative observations and keep exported counters monotonic across instance replacement.
+- Do not claim exact idle/active connection pool occupancy; `net/http.Transport` does not expose it.
