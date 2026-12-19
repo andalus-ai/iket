@@ -42,48 +42,46 @@ func TestDiscoverCertBundleInDirs(t *testing.T) {
 func TestInstallCertBundle(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-
-	sourceDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(sourceDir, "ca.crt"), []byte("ca"), 0644); err != nil {
-		t.Fatalf("write ca: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(sourceDir, "client.crt"), []byte("cert"), 0644); err != nil {
-		t.Fatalf("write cert: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(sourceDir, "client.key"), []byte("key"), 0600); err != nil {
-		t.Fatalf("write key: %v", err)
-	}
+	now := time.Now()
+	caPath, certPath, keyPath := makeTestCAAndClient(t, now, now.AddDate(0, 3, 0))
 
 	ctx, err := installCertBundle("Docker Prod", certBundle{
-		Dir:      sourceDir,
-		CAFile:   filepath.Join(sourceDir, "ca.crt"),
-		CertFile: filepath.Join(sourceDir, "client.crt"),
-		KeyFile:  filepath.Join(sourceDir, "client.key"),
+		Dir:      filepath.Dir(caPath),
+		CAFile:   caPath,
+		CertFile: certPath,
+		KeyFile:  keyPath,
 	})
 	if err != nil {
 		t.Fatalf("install bundle: %v", err)
 	}
 
-	expectedDir := filepath.Join(home, ".iket", "certs", "contexts", "docker-prod")
-	if ctx.CAFile != filepath.Join(expectedDir, "ca.crt") {
-		t.Fatalf("unexpected installed CA path: %s", ctx.CAFile)
+	baseDir := filepath.Join(home, ".iket", "certs", "contexts", "docker-prod")
+	generationDir := filepath.Dir(ctx.CertFile)
+	if filepath.Dir(generationDir) != baseDir || !strings.HasPrefix(filepath.Base(generationDir), "v-") {
+		t.Fatalf("expected an immutable generation below %s, got %s", baseDir, generationDir)
 	}
-	if ctx.CertFile != filepath.Join(expectedDir, "client.crt") {
-		t.Fatalf("unexpected installed cert path: %s", ctx.CertFile)
-	}
-	if ctx.KeyFile != filepath.Join(expectedDir, "client.key") {
-		t.Fatalf("unexpected installed key path: %s", ctx.KeyFile)
+	if ctx.CAFile != filepath.Join(generationDir, "ca.crt") ||
+		ctx.CertFile != filepath.Join(generationDir, "client.crt") ||
+		ctx.KeyFile != filepath.Join(generationDir, "client.key") {
+		t.Fatalf("unexpected generation paths: %+v", ctx)
 	}
 
 	data, err := os.ReadFile(ctx.KeyFile)
 	if err != nil {
 		t.Fatalf("read installed key: %v", err)
 	}
-	if string(data) != "key" {
-		t.Fatalf("unexpected key contents: %q", string(data))
+	wantKey := readTestPEM(t, keyPath)
+	if string(data) != wantKey {
+		t.Fatal("installed private key content differs from source bundle")
+	}
+	info, err := os.Stat(ctx.KeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("expected installed private key mode 0600, got %04o", got)
 	}
 }
-
 func TestTopLevelCommandName(t *testing.T) {
 	root := &cobra.Command{Use: "iket"}
 	setup := &cobra.Command{Use: "setup"}
@@ -122,41 +120,62 @@ func TestInstallCertBundleTightensExistingPrivateKeyPermissions(t *testing.T) {
 		t.Fatalf("write existing key: %v", err)
 	}
 
-	sourceDir := t.TempDir()
-	for name, content := range map[string]string{
-		"ca.crt": "ca",
-		"client.crt": "cert",
-		"client.key": "new-key",
-	} {
-		if err := os.WriteFile(filepath.Join(sourceDir, name), []byte(content), 0644); err != nil {
-			t.Fatalf("write source %s: %v", name, err)
-		}
-	}
-
+	now := time.Now()
+	caPath, certPath, keyPath := makeTestCAAndClient(t, now, now.AddDate(0, 3, 0))
 	ctx, err := installCertBundle("prod", certBundle{
-		CAFile: filepath.Join(sourceDir, "ca.crt"),
-		CertFile: filepath.Join(sourceDir, "client.crt"),
-		KeyFile: filepath.Join(sourceDir, "client.key"),
+		CAFile: caPath,
+		CertFile: certPath,
+		KeyFile: keyPath,
 	})
 	if err != nil {
 		t.Fatalf("install bundle: %v", err)
 	}
-	info, err := os.Stat(ctx.KeyFile)
-	if err != nil {
-		t.Fatalf("stat installed key: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0600 {
-		t.Fatalf("expected installed private key mode 0600, got %04o", got)
-	}
-	dirInfo, err := os.Stat(filepath.Dir(ctx.KeyFile))
-	if err != nil {
-		t.Fatalf("stat managed directory: %v", err)
-	}
-	if got := dirInfo.Mode().Perm(); got != 0700 {
-		t.Fatalf("expected managed directory mode 0700, got %04o", got)
+	for path, want := range map[string]os.FileMode{
+		existingKey: 0600,
+		ctx.KeyFile: 0600,
+		filepath.Dir(ctx.KeyFile): 0700,
+	} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s permissions = %04o, want %04o", path, got, want)
+		}
 	}
 }
+func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	targetDir := filepath.Join(home, ".iket", "certs", "contexts", "remote")
+	if err := os.MkdirAll(targetDir, 0755); err != nil {
+		t.Fatalf("create managed directory: %v", err)
+	}
+	legacyKey := filepath.Join(targetDir, "client.key")
+	if err := os.WriteFile(legacyKey, []byte("old-key"), 0644); err != nil {
+		t.Fatalf("write legacy key: %v", err)
+	}
 
+	now := time.Now()
+	caPath, certPath, keyPath := makeTestCAAndClient(t, now, now.AddDate(0, 3, 0))
+	ctx, err := writeManagedContextCerts("remote", readTestPEM(t, caPath), readTestPEM(t, certPath), readTestPEM(t, keyPath))
+	if err != nil {
+		t.Fatalf("write managed context certs: %v", err)
+	}
+	for path, want := range map[string]os.FileMode{
+		legacyKey: 0600,
+		ctx.KeyFile: 0600,
+		filepath.Dir(ctx.KeyFile): 0700,
+	} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s permissions = %04o, want %04o", path, got, want)
+		}
+	}
+}
 func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
