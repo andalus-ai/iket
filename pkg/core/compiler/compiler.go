@@ -2,11 +2,12 @@ package compiler
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 
-	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/backendpool"
+	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/provider"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/plugin"
@@ -345,6 +346,7 @@ func (c *Compiler) routesEqual(r1, r2 *CompiledRoute) bool {
 	// Simple comparison - in production, do deep comparison
 	return r1.Path == r2.Path &&
 		r1.Upstream == r2.Upstream &&
+		reflect.DeepEqual(r1.Backends, r2.Backends) &&
 		r1.Priority == r2.Priority &&
 		r1.Enabled == r2.Enabled
 }
