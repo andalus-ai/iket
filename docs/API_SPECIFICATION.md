@@ -236,7 +236,7 @@ Certificate enrollment redemption is a separate listener route, `POST /api/v1/en
 | GET | `/revisions/{id}` | admin | Read a revision |
 | POST | `/revisions/{id}/restore` | admin | Restore a revision |
 
-Revision snapshots retain credential values internally so restore operations remain lossless. The `GET /revisions/{id}` response applies the same secret redaction as `GET /gateway/config`: JWT secrets are masked and Basic Auth users/client credentials are omitted. Redaction affects only the response copy; it does not alter the stored revision.
+Revision snapshots retain credential values internally so restore operations remain lossless. The `GET /revisions/{id}` response applies the same secret redaction as `GET /gateway/config`: JWT and webhook signing secrets are masked; Basic Auth users and client credentials are omitted; PostgreSQL connection strings are masked; and sensitive credential fields nested in plugin configuration (for example passwords, tokens, API keys, and private keys) are masked. Redaction affects only the response copy; it does not alter the stored revision.
 | GET | `/proposals` | viewer | List proposals |
 | GET | `/proposals/queue` | viewer | Read proposal queue |
 | GET | `/proposals/queue/blocked-report` | viewer | Read blocked queue report |
