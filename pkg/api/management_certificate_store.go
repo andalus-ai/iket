@@ -41,7 +41,7 @@ func loadManagedCertificates() ([]map[string]interface{}, error) {
 	}
 	out := make([]map[string]interface{}, 0)
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
 		path := filepath.Join(certificatesDir(), entry.Name())
@@ -119,10 +119,11 @@ func deleteManagedCertificate(id string) error {
 	if _, err := os.Stat(path); err != nil {
 		return coreerrors.New(coreerrors.CodeCertificateNotFound, "Certificate not found")
 	}
-	if err := os.Remove(path); err != nil {
+	keyPath := filepath.Join(certificatesDir(), id+".key")
+	if err := os.Remove(keyPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.Remove(filepath.Join(certificatesDir(), id+".key")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(path); err != nil {
 		return err
 	}
 	return nil
