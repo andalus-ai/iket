@@ -1,168 +1,123 @@
 # Iket Management API Integration Guide
 
-This guide explains how to integrate and secure the management API of the Iket API Gateway, including the use of `iket` for secure remote administration via mTLS.
+This guide is for operators and developers integrating an external dashboard or automation client with Iket's Management API. For the complete current route inventory and minimum role requirements, see the [Management API reference](API_SPECIFICATION.md).
 
-## Overview
+## Management API boundary
 
-The Iket Management API provides REST endpoints and WebSocket connections for:
-- Gateway status monitoring
-- Plugin management (enable/disable/config)
-- Service and Route configuration
-- Real-time metrics and logs
-- Configuration reloading
+The management API is mounted below `/api/v1` on the configured management listener. Use HTTPS with both a trusted client certificate and HTTP Basic Auth. The management middleware checks the verified client certificate chain on the TLS connection received by Iket itself. A reverse proxy that terminates mTLS and forwards plain HTTP to Iket does not satisfy this requirement.
 
-All management REST, SSE, and WebSocket operations require **verified mTLS (Mutual TLS)** and **HTTP Basic Authentication**. The management API fails closed when Basic Auth is disabled or no operator credentials are configured. Plain HTTP requests are rejected even when valid Basic Auth credentials are supplied.
+The enrollment endpoint is different: `POST /api/v1/enroll` is registered on a separate enrollment listener and uses a one-time enrollment token plus a CSR. Do not assume that it shares the management listener's authentication flow.
 
----
+## Configure management authentication
 
-## 🔒 Security Configuration
-
-### 1. Enable mTLS in Gateway
-
-To secure the management endpoints, you must configure TLS and client certificate verification in your `config.yaml`:
+Example configuration:
 
 ```yaml
 security:
   tls:
     enabled: true
-    certFile: "/app/certs/server.crt"
-    keyFile: "/app/certs/server.key"
-    clientCAFile: "/app/certs/ca.crt"
-    clientAuthType: "RequireAndVerifyClientCert" # MANDATORY for secure admin
-  
+    certFile: "/etc/iket/tls/server.crt"
+    keyFile: "/etc/iket/tls/server.key"
+    clientCAFile: "/etc/iket/tls/client-ca.crt"
+    clientAuthType: RequireAndVerifyClientCert
   enableBasicAuth: true
   basicAuthUsers:
-    admin: "your-secure-password"
+    observer: "${IKET_OBSERVER_PASSWORD}"
+    operator: "${IKET_OPERATOR_PASSWORD}"
+    administrator: "${IKET_ADMIN_PASSWORD}"
+  basicAuthRoles:
+    observer: viewer
+    operator: operator
+    administrator: admin
 ```
 
-### 2. Management Authentication Flow
+The supported roles are:
 
-1. **Transport Layer**: The client must provide a certificate signed by the `clientCAFile` configured on the server.
-2. **Application Layer**: The client must provide valid Basic Auth credentials (username/password) defined in `basicAuthUsers`.
+- `viewer`: gateway and proposal read permissions.
+- `operator`: viewer permissions plus operational gateway actions, proposal management, and notification replay/management.
+- `admin`: all management permissions, including gateway configuration, plugins, clients, certificates, enrollment, backups, revisions, audit, logs, and proposal approval.
 
----
+A configured role map is deny-by-default for missing or unknown assignments. If no role map exists, legacy authenticated-admin behavior remains for compatibility; explicitly configure roles instead.
 
-## 🛠️ Administrative Tool: `iket`
+See [Management RBAC](security/management-rbac.md) and [Management route permissions](security/management-route-permissions.md) for the full contract.
 
-The `iket` client is the recommended way to interact with the Management API. It handles the mTLS handshake and credential management automatically.
+## Connect with mTLS and Basic Auth
 
-### Installation
+Use a client that presents its certificate and key and validates the server certificate against the trusted CA.
+
 ```bash
-# Using the ultimate installer
-curl -fsSL https://raw.githubusercontent.com/bhangun/iket/main/scripts/install.sh | bash
+curl --fail --silent --show-error \
+  --cacert ./ca.crt \
+  --cert ./operator.crt \
+  --key ./operator.key \
+  --user "$IKET_MANAGEMENT_USER:$IKET_MANAGEMENT_PASSWORD" \
+  https://localhost:8443/api/v1/gateway/status
 ```
 
-### Configuration (`cli-config.yaml`)
-`iket` manages its settings in `~/.iket/cli-config.yaml`. The easiest way to configure it is via the guided setup:
-```bash
-iket setup
-```
+Use protected secret injection or a credential helper for production automation. Avoid literal passwords in shell history, process listings, source control, or logs.
 
-Alternatively, you can manage multiple **Contexts** manually:
-```bash
-# Add a remote production context
-iket context add prod \
-  --url https://api.yourdomain.com:8443 \
-  --ca ~/.iket/certs/ca.crt \
-  --cert ~/.iket/certs/client.crt \
-  --key ~/.iket/certs/client.key
-```
+### Configure an Iket CLI context
 
----
+The `iket` CLI can store remote connection contexts and use the selected client certificate material. Install and configure the CLI using the [installation guide](INSTALL.md) and [CLI command reference](CLI_COMMANDS.md). The CLI reference is authoritative for exact flags and subcommands.
 
-## API Endpoints
+## API coverage
 
-All Management API endpoints are prefixed with `/api/v1`.
+The Management API includes:
 
-### Gateway Management
+- Gateway status, edition, capabilities, extensions, configuration, reload, telemetry, limit/policy diagnostics, and shadow reports.
+- Plugin inventory, details, health, status, configuration, enable, and disable.
+- Service and route CRUD plus route enable/disable.
+- Logs, SSE log streaming, system/process metrics, and WebSocket channels.
+- Managed certificates and enrollment-token lifecycle.
+- Configuration audit verification, backups, revisions, restore, and proposal/canary workflows.
+- Client API-key lifecycle and notification-delivery replay.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/gateway/status` | Get gateway health, uptime, and request stats |
-| GET | `/api/v1/gateway/config` | Get current configuration (secrets redacted) |
-| PUT | `/api/v1/gateway/config` | Update gateway configuration |
-| POST | `/api/v1/gateway/reload` | Trigger a hot-reload of services and routes |
+The full method/path list and minimum role for every route are in the [API specification](API_SPECIFICATION.md). Do not infer that an endpoint accepts generic pagination, a universal request envelope, or a fixed rate limit; these behaviors are endpoint- and deployment-specific.
 
-### Service & Route Management
+## Browser integration
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/services` | List all services and their defined routes |
-| POST | `/api/v1/services` | Register a new service definition |
-| PUT | `/api/v1/services/{id}` | Update an existing service |
-| DELETE | `/api/v1/services/{id}` | Remove a service |
-| POST | `/api/v1/routes/{id}/enable` | Enable a specific route |
-| POST | `/api/v1/routes/{id}/disable` | Disable a specific route |
+Management CORS is disabled by default. If a browser application must call the API cross-origin, configure explicit trusted origins, methods, and headers. Do not use wildcard origins. WebSocket connections also follow the WebSocket origin policy.
 
-### Plugin Management
+A same-origin dashboard or a separately secured backend-for-frontend is generally preferable to exposing management credentials to browser code. Never embed a reusable Basic Auth password or private client key in frontend assets.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/plugins` | List all active and available plugins |
-| PUT | `/api/v1/plugins/{name}/config` | Update a plugin's global configuration |
-| POST | `/api/v1/plugins/{name}/enable` | Enable a plugin globally |
-| POST | `/api/v1/plugins/{name}/disable` | Disable a plugin globally |
+## Real-time interfaces
 
----
+- `GET /api/v1/logs/stream` is an SSE stream. It sends a `connected` event, optional recent-log backlog events, and subsequent `log` events. Supported filters include `level`, `service`, `route`, `request_id`, and `backlog`.
+- `GET /api/v1/ws/logs` upgrades to WebSocket and streams recent and live log entries; `level` is an optional filter.
+- `GET /api/v1/ws/status` and `GET /api/v1/ws/metrics` are registered WebSocket channels, but their current broadcast handlers contain fixed sample values. Do not use them as authoritative runtime telemetry until the implementation is connected to live measurements.
+- `GET /api/v1/metrics/system` currently reports process/runtime data (goroutines, CPU count, memory allocation values) and the admin storage directory. It is not a host monitoring endpoint for CPU utilization, disk capacity, or network throughput.
 
-## Programmatic Integration (Go)
+## Error handling
 
-If you are building a custom management dashboard in Go, use the `APIClient` provided in the Iket package.
+Check HTTP status and content type before decoding. Handler validation and resource errors generally use a structured JSON envelope:
 
-```go
-package main
-
-import (
-    "fmt"
-    "github.com/bhangun/iket/pkg/api_client" // Use the provided client
-)
-
-func main() {
-    // Initialize secure client
-    client, err := api_client.NewAPIClient(
-        "https://iket-server:8080",
-        false,                      // skipVerify
-        "/path/to/ca.crt",
-        "/path/to/client.crt",
-        "/path/to/client.key",
-    )
-    if err != nil {
-        panic(err)
-    }
-
-    // Call management endpoints
-    status, err := client.Do("GET", "/api/v1/gateway/status", nil)
-    fmt.Println(string(status))
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid request",
+    "details": {}
+  }
 }
 ```
 
----
+Authentication and authorization middleware failures may be plain-text HTTP errors. Common statuses include:
 
-## Browser origin policy
+| Status | Meaning |
+|---:|---|
+| 400 | Invalid request |
+| 401 | Invalid Basic Auth credentials (or invalid enrollment token) |
+| 403 | Missing verified client certificate or insufficient permission |
+| 404 | Resource not found |
+| 409 | Conflict, including already-used enrollment token |
+| 503 | Management authentication is disabled/unconfigured or a dependency is unavailable |
 
-The management API does not enable cross-origin browser access by default. WebSocket upgrades use the Gorilla WebSocket same-origin policy; wildcard origins and wildcard CORS headers are not permitted. Operator dashboards should be served from the same origin as the management API or use a separately secured backend-for-frontend.
+## Related documentation
 
-## WebSocket for Real-time Monitoring
-
-Iket provides WebSockets for real-time streaming of events and metrics.
-
-| Endpoint | Description |
-|----------|-------------|
-| `/api/v1/logs/stream` | Stream server logs in real-time |
-| `/api/v1/metrics/system` | Get live system resource usage (CPU/Mem) |
-
----
-
-## Troubleshooting
-
-### 1. "TLS handshake error: remote error: tls: bad certificate"
-- **Cause**: The client did not provide a certificate, or the certificate is not signed by the CA configured in `clientCAFile`.
-- **Solution**: Ensure your `cli-config.yaml` points to the correct `cert_file` and `key_file`.
-
-### 2. "401 Unauthorized"
-- **Cause**: mTLS succeeded, but the Basic Auth credentials provided in the header are invalid.
-- **Solution**: Check your `basicAuthUsers` in the server `config.yaml`.
-
-### 3. "Connection refused"
-- **Cause**: The server is not listening on the expected port or TLS is not enabled.
-- **Solution**: Verify the `port` and `security.tls.enabled` settings in `config.yaml`.
+- [Management API specification](API_SPECIFICATION.md)
+- [CLI command reference](CLI_COMMANDS.md)
+- [Production operations](README-PRODUCTION.md)
+- [Secure bootstrap](security/secure-bootstrap.md)
+- [Management RBAC](security/management-rbac.md)
+- [Management route permissions](security/management-route-permissions.md)
+- [Configuration reload governance](security/configuration-reload-governance.md)
