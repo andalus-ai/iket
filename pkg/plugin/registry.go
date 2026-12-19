@@ -390,6 +390,7 @@ func (r *Registry) Register(p engine.PhasePlugin) error {
 	if name == "" { return fmt.Errorf("plugin name is empty") }
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed { return fmt.Errorf("plugin registry is closed") }
 	if _, exists := r.plugins[name]; exists { return fmt.Errorf("plugin already registered: %s", name) }
 	r.plugins[name] = p
 	return nil
