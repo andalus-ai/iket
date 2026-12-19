@@ -222,11 +222,14 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode.Perm())
 	if err != nil {
 		return err
 	}
 	defer out.Close()
+	if err := out.Chmod(mode.Perm()); err != nil {
+		return err
+	}
 
 	if _, err := io.Copy(out, in); err != nil {
 		return err
@@ -241,6 +244,9 @@ func installCertBundle(name string, bundle certBundle) (Context, error) {
 	}
 	if err := os.MkdirAll(targetDir, 0700); err != nil {
 		return Context{}, err
+	}
+	if err := os.Chmod(targetDir, 0700); err != nil {
+		return Context{}, fmt.Errorf("restrict managed certificate directory permissions: %w", err)
 	}
 
 	caPath := filepath.Join(targetDir, "ca.crt")
@@ -272,18 +278,21 @@ func writeManagedContextCerts(name, caPEM, certPEM, keyPEM string) (Context, err
 	if err := os.MkdirAll(targetDir, 0700); err != nil {
 		return Context{}, err
 	}
+	if err := os.Chmod(targetDir, 0700); err != nil {
+		return Context{}, fmt.Errorf("restrict managed certificate directory permissions: %w", err)
+	}
 
 	caPath := filepath.Join(targetDir, "ca.crt")
 	certPath := filepath.Join(targetDir, "client.crt")
 	keyPath := filepath.Join(targetDir, "client.key")
 
-	if err := os.WriteFile(caPath, []byte(caPEM), 0644); err != nil {
+	if err := writeManagedFile(caPath, []byte(caPEM), 0644); err != nil {
 		return Context{}, err
 	}
-	if err := os.WriteFile(certPath, []byte(certPEM), 0644); err != nil {
+	if err := writeManagedFile(certPath, []byte(certPEM), 0644); err != nil {
 		return Context{}, err
 	}
-	if err := os.WriteFile(keyPath, []byte(keyPEM), 0600); err != nil {
+	if err := writeManagedFile(keyPath, []byte(keyPEM), 0600); err != nil {
 		return Context{}, err
 	}
 
@@ -391,4 +400,23 @@ func normalizeAdminURL(raw string) (string, error) {
 		}
 	}
 	return trimmed, nil
+}
+
+ 
+// writeManagedFile applies the requested mode even when the destination already
+// exists; OpenFile's creation mode alone does not tighten an existing file.
+func writeManagedFile(path string, content []byte, mode os.FileMode) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode.Perm())
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(mode.Perm()); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
 }
