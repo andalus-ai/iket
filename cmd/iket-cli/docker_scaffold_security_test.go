@@ -124,7 +124,7 @@ func TestDockerScaffoldProtectsCredentialsAndRequiresDatabaseSecret(t *testing.T
 		t.Fatalf("read generated env: %v", err)
 	}
 	if !strings.Contains(string(env), "IKET_DB_PASSWORD=random-db-secret") {
-		t.Fatal("generated environment does not contain the generated database credential")
+		t.Fatalf("generated environment does not contain the generated database credential: %q", string(env))
 	}
 	compose, err := os.ReadFile(layout.composePath)
 	if err != nil {
