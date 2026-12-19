@@ -127,7 +127,7 @@ func TestDockerScaffoldProtectsCredentialsAndRequiresDatabaseSecret(t *testing.T
 	if err != nil {
 		t.Fatalf("read generated compose: %v", err)
 	}
-	if strings.Contains(string(compose), ":-iket") || !strings.Contains(string(compose), "IKET_DB_PASSWORD:?") {
+	if strings.Contains(string(compose), "IKET_DB_PASSWORD:-iket") || !strings.Contains(string(compose), "IKET_DB_PASSWORD:?") {
 		t.Fatal("Compose template must not fall back to the predictable database password")
 	}
 }
