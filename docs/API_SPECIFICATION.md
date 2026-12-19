@@ -216,7 +216,7 @@ Content-Type: application/json
 }
 ```
 
-The private key is sensitive input; send it only over the verified management TLS connection and do not log request bodies.
+The private key is sensitive input; send it only over the verified management TLS connection and do not log request bodies. The certificate inventory response never returns private-key material. Iket stores uploaded private keys separately with owner-only file permissions; older certificate records are permission-tightened when loaded and their `key_pem` field is omitted from API responses.
 
 Enrollment-token creation accepts JSON fields `name`, `ttl_minutes`, `server_url`, `enroll_url`, and `client_cn`. A non-positive `ttl_minutes` defaults to 15; values above 1440 are rejected. The creation response includes the one-time token secret and CA PEM. The list endpoint does not return the token secret. Treat the creation response as a secret and deliver it securely.
 
