@@ -271,36 +271,7 @@ func installCertBundle(name string, bundle certBundle) (Context, error) {
 }
 
 func writeManagedContextCerts(name, caPEM, certPEM, keyPEM string) (Context, error) {
-	targetDir, err := managedCertDirForContext(name)
-	if err != nil {
-		return Context{}, err
-	}
-	if err := os.MkdirAll(targetDir, 0700); err != nil {
-		return Context{}, err
-	}
-	if err := os.Chmod(targetDir, 0700); err != nil {
-		return Context{}, fmt.Errorf("restrict managed certificate directory permissions: %w", err)
-	}
-
-	caPath := filepath.Join(targetDir, "ca.crt")
-	certPath := filepath.Join(targetDir, "client.crt")
-	keyPath := filepath.Join(targetDir, "client.key")
-
-	if err := writeManagedFile(caPath, []byte(caPEM), 0644); err != nil {
-		return Context{}, err
-	}
-	if err := writeManagedFile(certPath, []byte(certPEM), 0644); err != nil {
-		return Context{}, err
-	}
-	if err := writeManagedFile(keyPath, []byte(keyPEM), 0600); err != nil {
-		return Context{}, err
-	}
-
-	return Context{
-		CAFile:   caPath,
-		CertFile: certPath,
-		KeyFile:  keyPath,
-	}, nil
+	return stageManagedContextCerts(name, caPEM, certPEM, keyPEM)
 }
 
 func issueManagedContextCertFromCA(name, caDir, commonName string) (Context, error) {

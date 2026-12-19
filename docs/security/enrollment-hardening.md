@@ -192,3 +192,23 @@ operator explicitly accepts the lack of transport encryption.
 Use `iket context cert-status [name]` to inspect the CA and client certificate stored for a context without contacting the gateway. The command verifies that the client certificate matches its private key, checks that the client certificate chains to the configured CA for client authentication, and reports validity dates and days remaining. Certificates within 30 days of expiry are reported as `expiring`; expired, not-yet-valid, or untrusted client certificates produce a non-zero command result.
 
 This is a local diagnostic, not a renewal or revocation mechanism. It does not prove that the gateway still trusts the CA, that the certificate has not been revoked by an external mechanism, or that the remote endpoint is reachable. Use `iket context test [name]` for an authenticated connectivity check.
+
+## Managed client certificate generations
+
+CLI-issued or locally CA-issued managed client identities are written into a new
+version directory beneath `~/.iket/certs/contexts/<context>/`. The CLI writes
+into a private staging directory, validates the CA certificate (including CA
+constraints and signing usage), verifies the client certificate/private-key
+pair, checks current validity, and verifies the client-auth chain. Only then is
+the generation directory published with a same-filesystem atomic rename.
+
+Enrollment does not update the context configuration until the newly staged
+identity successfully authenticates to the configured gateway. If verification
+or config persistence fails, the staged generation is discarded. Previous
+generations are not overwritten, so an existing context remains usable until
+the replacement is verified and activated. This is local client-credential
+rotation support; it does not rotate the gateway's server certificate or CA,
+implement server-side certificate revocation, or establish a trust-overlap
+policy. Retired generations require a future explicit, reference-aware cleanup
+operation; do not delete them manually while a context may still reference one.
+
