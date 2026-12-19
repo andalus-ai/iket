@@ -9,7 +9,9 @@ Iket supports host-native and Docker deployments. Prefer generated scaffolds ove
 Docker deployment:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode docker --output ./iket-deployment
+unset IKET_ADMIN_PASSWORD
 cd ./iket-deployment
 docker compose config
 docker compose up -d
@@ -19,8 +21,11 @@ iket server doctor --mode docker --output .
 Host-native deployment:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode host --output ./iket-deployment
+unset IKET_ADMIN_PASSWORD
 cd ./iket-deployment
+export IKET_POSTGRES_URL="postgres://<user>:<password>@127.0.0.1:5432/iket?sslmode=disable"
 iket server doctor --mode host --output .
 ```
 
