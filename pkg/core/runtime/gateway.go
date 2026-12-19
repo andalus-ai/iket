@@ -543,10 +543,31 @@ func (g *Gateway) readinessHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, `{"ready":true,"routes":%d}`, len(cfg.Routes))
 }
 
+// upstreamProxyDiagnostics reads an existing upstream plugin instance without
+// creating one during a scrape. Plugin diagnostics intentionally contain only
+// aggregate values and fixed operational labels.
+func (g *Gateway) upstreamProxyDiagnostics() map[string]interface{} {
+	if g == nil || g.registry == nil {
+		return nil
+	}
+	instance, ok := g.registry.GetIfExists("upstream_proxy")
+	if !ok {
+		return nil
+	}
+	reporter, ok := instance.(interface {
+		Diagnostics() map[string]interface{}
+	})
+	if !ok {
+		return nil
+	}
+	return reporter.Diagnostics()
+}
+
 // metricsHandler exposes Prometheus metrics
 func (g *Gateway) metricsHandler(w http.ResponseWriter, r *http.Request) {
 	if g.metrics != nil {
 		g.metrics.SetAdmissionDiagnostics(g.AdmissionDiagnostics())
+		g.metrics.SetUpstreamProxyDiagnostics(g.upstreamProxyDiagnostics())
 		g.metrics.ServeHTTP(w, r)
 	} else {
 		w.WriteHeader(http.StatusNotImplemented)
