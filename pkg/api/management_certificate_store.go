@@ -29,7 +29,10 @@ type enrollmentTokenRecord struct {
 }
 
 func loadManagedCertificates() ([]map[string]interface{}, error) {
-	if err := os.MkdirAll(certificatesDir(), 0755); err != nil {
+	if err := os.MkdirAll(certificatesDir(), 0700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(certificatesDir(), 0700); err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(certificatesDir())
@@ -38,15 +41,24 @@ func loadManagedCertificates() ([]map[string]interface{}, error) {
 	}
 	out := make([]map[string]interface{}, 0)
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(certificatesDir(), entry.Name()))
+		path := filepath.Join(certificatesDir(), entry.Name())
+		// Older versions stored private keys inside world-readable JSON files.
+		// Tighten existing file permissions before reading any stored metadata.
+		if err := os.Chmod(path, 0600); err != nil {
+			return nil, fmt.Errorf("secure managed certificate file %q: %w", entry.Name(), err)
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
 		var meta map[string]interface{}
 		if err := json.Unmarshal(data, &meta); err == nil {
+			// Private keys are never returned by the certificate inventory API,
+			// including records created by older Iket versions.
+			delete(meta, "key_pem")
 			out = append(out, meta)
 		}
 	}
@@ -65,7 +77,10 @@ func saveManagedCertificate(name, certType, certPEM, keyPEM string) (map[string]
 	if err != nil {
 		return nil, fmt.Errorf("invalid certificate: %w", err)
 	}
-	if err := os.MkdirAll(certificatesDir(), 0755); err != nil {
+	if err := os.MkdirAll(certificatesDir(), 0700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(certificatesDir(), 0700); err != nil {
 		return nil, err
 	}
 	sum := sha1.Sum([]byte(name + cert.Subject.String() + time.Now().String()))
@@ -81,11 +96,19 @@ func saveManagedCertificate(name, certType, certPEM, keyPEM string) (map[string]
 		"status":      "valid",
 		"cert_pem":    certPEM,
 	}
-	if keyPEM != "" {
-		meta["key_pem"] = keyPEM
+	data, err := json.MarshalIndent(meta, "", "  ")
+	if err != nil {
+		return nil, err
 	}
-	data, _ := json.MarshalIndent(meta, "", "  ")
-	if err := os.WriteFile(filepath.Join(certificatesDir(), id+".json"), data, 0644); err != nil {
+	// Store private key material separately with owner-only permissions. The
+	// public certificate metadata remains independent of the private key.
+	if keyPEM != "" {
+		if err := writeSnapshotFile(filepath.Join(certificatesDir(), id+".key"), []byte(keyPEM)); err != nil {
+			return nil, err
+		}
+	}
+	if err := writeSnapshotFile(filepath.Join(certificatesDir(), id+".json"), data); err != nil {
+		_ = os.Remove(filepath.Join(certificatesDir(), id+".key"))
 		return nil, err
 	}
 	return meta, nil
@@ -96,7 +119,14 @@ func deleteManagedCertificate(id string) error {
 	if _, err := os.Stat(path); err != nil {
 		return coreerrors.New(coreerrors.CodeCertificateNotFound, "Certificate not found")
 	}
-	return os.Remove(path)
+	keyPath := filepath.Join(certificatesDir(), id+".key")
+	if err := os.Remove(keyPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	return nil
 }
 
 func enrollmentTokenRecordPath(dir string, record enrollmentTokenRecord) string {
