@@ -73,6 +73,9 @@ Avoid:
 ## Security and operational behavior
 
 - CLI bootstrap must create generated configuration files and configuration backups with owner-only permissions (`0600`); do not silently change permissions on untouched user-managed files.
+- Credential-bearing CLI HTTP clients must reject redirects; never forward an mTLS identity or enrollment token to a redirect target.
+- CLI enrollment must require HTTPS with normal certificate and hostname verification, bounded request timeouts, and bounded response bodies.
+- Managed CLI context private keys must be `0600`, and their context directories must be `0700`; explicitly tighten modes on existing managed paths.
 
 - Validate untrusted configuration and request data at clear boundaries.
 - Apply explicit timeouts and cancellation to network and background work.
