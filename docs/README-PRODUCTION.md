@@ -73,7 +73,7 @@ unset IKET_ADMIN_PASSWORD
 cd ./iket-deployment
 ```
 
-The CLI rejects a missing password, passwords shorter than 16 bytes, and control characters. The explicit `--admin-password` flag remains available for automation, but environment injection is preferred. The value is safely quoted as a YAML single-quoted scalar.
+The CLI rejects a missing password, passwords shorter than 16 bytes, and control characters. The explicit `--admin-password` flag remains available for automation, but environment injection is preferred. The value is safely quoted as a YAML single-quoted scalar. The separate `iket gen --docker` wizard follows the same contract: basic generation requires `IKET_ADMIN_PASSWORD`, and advanced generation accepts that variable or a protected preset/`--set admin-password` override. Saved generator presets are also written privately.
 
 Generated secret-bearing files are private:
 - `config/config.yaml` and `.env` are created with mode `0600`, including when `--force` replaces an existing file.
