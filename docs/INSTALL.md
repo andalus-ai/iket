@@ -321,7 +321,7 @@ Most likely causes:
 Run these checks:
 
 ```bash
-cd /home/bhangun/Infra/Iket
+cd ~/iket-docker
 
 cat .env
 ls -ld certs logs
@@ -333,7 +333,7 @@ docker compose config | grep -A3 'user:'
 Then apply the practical cleanup:
 
 ```bash
-cd /home/bhangun/Infra/Iket
+cd ~/iket-docker
 
 sudo rm -f certs/ca.crt certs/ca.key certs/server.crt certs/server.key certs/client.crt certs/client.key
 sudo chown -R $(id -u):$(id -g) certs logs
@@ -345,7 +345,7 @@ sudo chmod -R u+rwX certs logs
 Also confirm `.env` matches your actual host user:
 
 ```bash
-cd /home/bhangun/Infra/Iket
+cd ~/iket-docker
 grep '^IKET_UID=' .env
 grep '^IKET_GID=' .env
 id -u
@@ -362,16 +362,16 @@ sed -i "s/^IKET_GID=.*/IKET_GID=$(id -g)/" .env
 Then recreate the stack:
 
 ```bash
-sudo docker compose -f /home/bhangun/Infra/Iket/docker-compose.yaml down
-sudo docker compose -f /home/bhangun/Infra/Iket/docker-compose.yaml up -d --force-recreate
+sudo docker compose -f ~/iket-docker/docker-compose.yaml down
+sudo docker compose -f ~/iket-docker/docker-compose.yaml up -d --force-recreate
 docker logs --tail 100 iket
-ls -la /home/bhangun/Infra/Iket/certs
+ls -la ~/iket-docker/certs
 ```
 
 If it still fails, the next most useful outputs are:
 
 ```bash
-cd /home/bhangun/Infra/Iket
+cd ~/iket-docker
 cat .env
 ls -ld certs
 ls -la certs
