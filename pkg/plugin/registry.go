@@ -101,6 +101,19 @@ func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 	return plugin, nil
 }
 
+// GetIfExists returns an already-created plugin instance without invoking its factory.
+// It is intended for observation and shutdown paths where reading state must
+// never create or initialize a new plugin as a side effect.
+func (r *Registry) GetIfExists(name string) (engine.PhasePlugin, bool) {
+	if r == nil {
+		return nil, false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	instance, ok := r.plugins[name]
+	return instance, ok
+}
+
 // List returns the names of all registered plugin factories and instances.
 //
 // Names are deduplicated and sorted so management responses and callers that

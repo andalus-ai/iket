@@ -265,3 +265,12 @@ When changing proxy configuration or transport lifecycle:
 - Export current capacity/in-flight/available/draining state as gauges and cumulative accepted/rejected observations as monotonic counters.
 - Keep status labels to a fixed enum and never add route, host, URL, client, tenant, request ID, or raw error labels.
 - Refresh gauges at scrape time and test repeated scrapes do not double-count cumulative limiter snapshots.
+
+
+### Upstream proxy Prometheus metrics
+
+- Export only aggregate per-plugin admission and `httptrace` observations through the runtime scrape path.
+- Never add host, URL, route, tenant, client, request ID, or raw error labels.
+- Use the registry's non-creating instance lookup during scrapes; metrics reads must not instantiate plugins.
+- Treat transport counters as plugin-instance-local cumulative observations and keep exported counters monotonic across instance replacement.
+- Do not claim exact idle/active connection pool occupancy; `net/http.Transport` does not expose it.

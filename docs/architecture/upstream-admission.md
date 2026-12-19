@@ -77,3 +77,15 @@ The runtime's existing /metrics endpoint exports gateway-wide admission metrics 
 - gateway_admission_accepted_total, gateway_admission_rejected_capacity_total, and gateway_admission_rejected_draining_total are cumulative counters.
 
 The metrics are refreshed when /metrics is scraped, so gauge values represent the latest scrape-time snapshot. Counter deltas are applied exactly once per observed snapshot; if a runtime limiter is replaced and its cumulative values restart lower, the exported Prometheus counters remain monotonic. Metrics are process-local. No route, host, client, tenant, request, or error labels are added.
+
+
+## Upstream proxy Prometheus metrics
+
+The runtime `/metrics` scrape also publishes aggregate metrics for an already-created `upstream_proxy` plugin instance. Scraping never creates or initializes a plugin.
+
+- `gateway_upstream_admission_limit`, `gateway_upstream_admission_in_flight`, and `gateway_upstream_admission_tracked_authorities` expose the per-plugin bulkhead snapshot.
+- `gateway_upstream_admission_rejected_total{reason="capacity|registry_capacity|invalid_authority"}` separates the bounded rejection classes.
+- `gateway_upstream_connections_total{result="reused|new"}`, `gateway_upstream_connects_total{result="succeeded|failed"}`, and `gateway_upstream_tls_handshakes_total{result="succeeded|failed"}` expose transport outcomes.
+- `gateway_upstream_connection_acquisitions_total` and `gateway_upstream_connection_acquire_duration_seconds_total` expose aggregate connection acquisition count and cumulative duration.
+
+All labels are fixed enums. No hostnames, URLs, route IDs, tenants, clients, request IDs, or raw errors are exported. Counters are plugin-instance-local cumulative observations translated to Prometheus deltas; they remain monotonic if the plugin instance is replaced and its local counters restart. Gauges refresh at scrape time. The Go HTTP transport does not expose exact idle/active pool occupancy, so Iket does not claim to measure it.
