@@ -3,12 +3,12 @@ package compiler
 import (
 	"testing"
 
-	"github.com/bhangun/iket/pkg/core/provider"
+	"github.com/bhangun/iket/pkg/config"
 )
 
 func TestCompileBackendsPreservesStableIDsAndWeights(t *testing.T) {
-	service := provider.Service{Name: "catalog", Host: "http://fallback.internal"}
-	route := provider.RouterConfig{Backends: []provider.Backend{
+	service := config.Service{Name: "catalog", Host: "http://fallback.internal"}
+	route := config.RouterConfig{Backends: []config.Backend{
 		{ID: "catalog-a", Host: "http://a.internal", Weight: 3},
 		{ID: "catalog-b", Host: "http://b.internal", Weight: 1},
 	}}
