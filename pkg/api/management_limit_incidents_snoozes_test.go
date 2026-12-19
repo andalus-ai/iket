@@ -351,7 +351,6 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndFiltersAlerts(t *testing.
 				}},
 			}},
 		}},
-		}},
 	}
 	gw := newRuntimeManagementTestGateway(t, cfg)
 	base := time.Now().UTC()
