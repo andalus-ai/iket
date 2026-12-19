@@ -14,8 +14,13 @@ func TestRedactedConfigMasksSecretsWithoutMutatingSource(t *testing.T) {
 			"database": {
 				"password": "plugin-db-secret",
 				"apiKey": "plugin-api-secret",
+				"db_password": "prefixed-db-secret",
+				"oauth_client_secret": "oauth-secret",
+				"private_key_pem": "private-key-secret",
+				"access_key": "access-key-secret",
 				"options": map[string]interface{}{
 					"access_token": "plugin-access-secret",
+					"token_endpoint": "https://auth.internal/token",
 					"pool_size": 8,
 				},
 				"endpoint": "https://db.internal",
@@ -54,11 +59,13 @@ func TestRedactedConfigMasksSecretsWithoutMutatingSource(t *testing.T) {
 		t.Fatalf("expected PostgreSQL URL to be redacted, got %q", redacted.Storage.PostgresURL)
 	}
 	plugin := redacted.Plugins["database"]
-	if plugin["password"] != redactedConfigSecret || plugin["apiKey"] != redactedConfigSecret {
-		t.Fatalf("plugin credentials were not redacted: %#v", plugin)
+	for _, key := range []string{"password", "apiKey", "db_password", "oauth_client_secret", "private_key_pem", "access_key"} {
+		if plugin[key] != redactedConfigSecret {
+			t.Errorf("plugin credential %q was not redacted: %#v", key, plugin[key])
+		}
 	}
 	options, ok := plugin["options"].(map[string]interface{})
-	if !ok || options["access_token"] != redactedConfigSecret || options["pool_size"] != float64(8) {
+	if !ok || options["access_token"] != redactedConfigSecret || options["pool_size"] != float64(8) || options["token_endpoint"] != "https://auth.internal/token" {
 		t.Fatalf("nested plugin config was not safely redacted: %#v", plugin["options"])
 	}
 	if plugin["endpoint"] != "https://db.internal" {
