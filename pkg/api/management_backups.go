@@ -84,10 +84,18 @@ func (api *ManagementAPI) getRevision(w http.ResponseWriter, r *http.Request) {
 		api.writeManagedError(w, err, http.StatusNotFound)
 		return
 	}
+	// Revision snapshots retain credentials so restore remains lossless, but
+	// management API responses must follow the same redaction contract as the
+	// live gateway configuration endpoint.
+	responseConfig, err := gateway.RedactedConfig(record.Config)
+	if err != nil {
+		api.writeManagedError(w, managedConfigError("Failed to redact revision configuration", err), http.StatusInternalServerError)
+		return
+	}
 	serviceCount := 0
 	routeCount := 0
-	if record.Config != nil {
-		for _, svcCfg := range record.Config.Services {
+	if responseConfig != nil {
+		for _, svcCfg := range responseConfig.Services {
 			serviceCount += len(svcCfg.Services)
 			for _, svc := range svcCfg.Services {
 				routeCount += len(svc.Routes)
@@ -104,7 +112,7 @@ func (api *ManagementAPI) getRevision(w http.ResponseWriter, r *http.Request) {
 		"summary":       record.Summary,
 		"service_count": serviceCount,
 		"route_count":   routeCount,
-		"config":        record.Config,
+		"config":        responseConfig,
 	})
 }
 
