@@ -401,18 +401,11 @@ func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
 				return &ValidationError{Field: "service.name", Message: "service name is required"}
 			}
 
-			if service.Host == "" && len(service.Routes) == 0 {
-				return &ValidationError{Field: "service.host", Message: "service host is required when the service has no routes"}
+			if service.Host == "" {
+				return &ValidationError{Field: "service.host", Message: "service host is required"}
 			}
 
 			for _, route := range service.Routes {
-				if service.Host == "" && len(route.Backends) == 0 {
-					return &ValidationError{
-						Field:   fmt.Sprintf("service.%s.route.%s.backends", service.Name, route.Path),
-						Message: "service host or at least one configured route backend is required",
-					}
-				}
-
 				if route.Path == "" {
 					return &ValidationError{
 						Field:   fmt.Sprintf("service.%s.route.path", service.Name),
