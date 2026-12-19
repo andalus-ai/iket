@@ -51,7 +51,7 @@ func inspectContextCertificates(ctx Context, now time.Time) ([]certificateHealth
 		certificateHealthFor("CA", ca, now),
 		certificateHealthFor("Client", clientCert, now),
 	}
-	if verifyErr != nil {
+	if verifyErr != nil && (health[1].Status == "healthy" || health[1].Status == "expiring") {
 		health[1].Status = "untrusted"
 	}
 	return health, nil
