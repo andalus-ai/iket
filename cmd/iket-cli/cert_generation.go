@@ -125,7 +125,7 @@ func discardStagedManagedContextCerts(name string, ctx Context) {
 	}
 	certDir := filepath.Dir(ctx.CertFile)
 	rel, err := filepath.Rel(baseDir, certDir)
-	if err != nil || rel == "." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == ".." || !strings.HasPrefix(filepath.Base(certDir), "v-") {
+	if err != nil || rel == "." || filepath.Dir(rel) != "." || strings.HasPrefix(rel, "..") || !strings.HasPrefix(filepath.Base(certDir), "v-") {
 		return
 	}
 	_ = os.RemoveAll(certDir)
