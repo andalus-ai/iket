@@ -90,7 +90,7 @@ Avoid:
 
 - Keep `engine.PhasePlugin` backward compatible; resource-owning plugins may implement the optional `Close() error` capability.
 - The runtime owns its plugin registry and must close instantiated plugin resources only after HTTP handlers and admission-tracked upgraded requests drain successfully.
-- Registry shutdown must be terminal and idempotent. Reject new factory registration, plugin registration, and lazy instance creation after closure.
+- Registry shutdown must be terminal and idempotent. Concurrent `CloseAll` callers must wait for the same cleanup completion/result. Reject new factory registration, plugin registration, and lazy instance creation after closure.
 - Snapshot plugin instances under the registry lock and call plugin cleanup outside the lock in deterministic name order; never instantiate factories during shutdown.
 - Continue closing remaining plugins after an individual cleanup error and aggregate errors with plugin names.
 - If request draining times out, force-close ordinary server connections but do not invoke plugin cleanup while active work may still use plugin resources.
