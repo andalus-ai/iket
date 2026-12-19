@@ -14,7 +14,7 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 		return fmt.Errorf("encode admin password for YAML: %w", err)
 	}
 	configContent := fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword)
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, timezone, databasePassword)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, databasePassword, timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
