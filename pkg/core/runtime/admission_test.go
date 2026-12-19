@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -93,10 +92,8 @@ func TestGatewayShutdownClosesPluginsWhenServerWasNeverStarted(t *testing.T) {
 	if err := registry.Register(instance); err != nil {
 		t.Fatalf("register plugin: %v", err)
 	}
-	gateway := &Gateway{registry: registry}
-	if err := gateway.shutdownHTTPServer(context.Background()); err != nil {
-		t.Fatalf("shutdown gateway: %v", err)
-	}
+	gateway := &Gateway{registry: registry, shutdown: make(chan struct{})}
+	gateway.Shutdown()
 	if instance.closeCalls != 1 {
 		t.Fatalf("plugin Close calls = %d, want 1", instance.closeCalls)
 	}
