@@ -166,12 +166,12 @@ func initEnrollCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
-			installed, err := writeManagedContextCerts(useContextName, respData.CAPEM, respData.CertPEM, keyPEM)
-			if err != nil {
-				return err
-			}
 			contextServerURL := firstNonEmptyString(respData.ServerURL, bundle.ServerURL)
 			if _, err := validateEnrollmentHTTPSURL(contextServerURL, "server_url returned by enrollment"); err != nil {
+				return err
+			}
+			installed, err := writeManagedContextCerts(useContextName, respData.CAPEM, respData.CertPEM, keyPEM)
+			if err != nil {
 				return err
 			}
 			ctx := Context{
