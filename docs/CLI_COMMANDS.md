@@ -49,7 +49,7 @@ Manage different environment profiles (Local, Docker, Staging, Production).
 | `iket gen --docker` | Run the interactive Docker deployment generator. Supports preset loading/saving, non-interactive `--yes`, `--set`, environment overrides, and warning controls. |
 | `iket gen preset --docker` | Create, inspect, or customize a Docker generator preset. Host generation is reserved and is not currently implemented by this command. |
 
-**Scaffold credential warning:** `server init` currently defaults `--admin-password` to `change-this-password`. The value is written directly into the generated `config/config.yaml`; it is not populated from the generated `.env` file. Never start a production deployment with this default. See [Production operations](README-PRODUCTION.md#bootstrap-secrets).
+**Scaffold credentials:** `server init` and `gen --docker` require a strong initial admin password from `IKET_ADMIN_PASSWORD` (preferred) or the explicit generator input/flag. They no longer generate a known default. Docker scaffolds generate a random database password and keep secret-bearing files private; host scaffolds require an operator-provided `IKET_POSTGRES_URL`. See [Production operations](README-PRODUCTION.md#bootstrap-secrets).
 
 ---
 
