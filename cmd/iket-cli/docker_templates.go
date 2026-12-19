@@ -72,7 +72,7 @@ security:
     generateSharedClient: false
   enableBasicAuth: true
   basicAuthUsers:
-    admin: "%s"
+    admin: %s
   mutationPolicy:
     enabled: false
     enforcedScopes: ["all"]
