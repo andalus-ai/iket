@@ -14,7 +14,7 @@ This directory contains the source documentation maintained alongside the Iket i
 
 ## Security
 
-- [Secure bootstrap](security/secure-bootstrap.md) — environment-provided credentials and fail-closed management startup.
+- [Secure bootstrap](security/secure-bootstrap.md) — management credential requirements and fail-closed startup; see the production guide for the current CLI scaffold password/file-permission caveat.
 - [Management RBAC](security/management-rbac.md) — viewer, operator, and admin roles.
 - [Management route permissions](security/management-route-permissions.md) — explicit method/route policy declarations and startup validation.
 - [Certificate enrollment hardening](security/enrollment-hardening.md) — one-time enrollment tokens, storage, and multi-replica constraints.
