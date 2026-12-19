@@ -19,6 +19,9 @@ func resolveScaffoldAdminPassword(flagValue string, flagWasSet bool) (string, er
 	if strings.TrimSpace(password) == "" {
 		return "", fmt.Errorf("an initial admin password is required; set IKET_ADMIN_PASSWORD or pass --admin-password")
 	}
+	if strings.EqualFold(strings.TrimSpace(password), "change-this-password") {
+		return "", fmt.Errorf("the known insecure default password is not allowed")
+	}
 	if len(password) < minimumScaffoldAdminPasswordLength {
 		return "", fmt.Errorf("initial admin password must be at least %d bytes", minimumScaffoldAdminPasswordLength)
 	}
