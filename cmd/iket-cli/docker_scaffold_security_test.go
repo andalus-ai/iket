@@ -153,3 +153,37 @@ func TestPrepareServerScaffoldTightensExistingSecretDirectories(t *testing.T) {
 		}
 	}
 }
+
+func TestHostScaffoldProtectsCredentialsAndRequiresDatabaseURL(t *testing.T) {
+	root := t.TempDir()
+	layout := newServerScaffoldLayout(root, "iket.service")
+	if err := prepareServerScaffold(layout, "host", true, false, false); err != nil {
+		t.Fatalf("prepare scaffold: %v", err)
+	}
+	if err := writeHostScaffold(layout, "admin-password-with-16-plus", "7100", "8443", "9443", "UTC", true, false); err != nil {
+		t.Fatalf("write host scaffold: %v", err)
+	}
+	for _, path := range []string{layout.configPath, layout.envPath} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", path, err)
+		}
+		if got := info.Mode().Perm(); got != 0600 {
+			t.Errorf("expected %s mode 0600, got %04o", path, got)
+		}
+	}
+	config, err := os.ReadFile(layout.configPath)
+	if err != nil {
+		t.Fatalf("read host config: %v", err)
+	}
+	if strings.Contains(string(config), "iket:iket@") || !strings.Contains(string(config), "IKET_POSTGRES_URL:?") {
+		t.Fatal("host config must not contain predictable database credentials and must require IKET_POSTGRES_URL")
+	}
+	env, err := os.ReadFile(layout.envPath)
+	if err != nil {
+		t.Fatalf("read host environment: %v", err)
+	}
+	if !strings.Contains(string(env), "IKET_POSTGRES_URL=\n") {
+		t.Fatal("host environment must require an operator-provided database URL")
+	}
+}
