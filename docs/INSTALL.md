@@ -445,7 +445,7 @@ This scaffold creates:
 - `iket.service` if `--with-systemd` is used
 - `certs/`
 - `logs/`
-- PostgreSQL connection defaults via `.env`
+- an empty `IKET_POSTGRES_URL` setting in `.env`, which must be configured for the host PostgreSQL instance before startup
 
 If you generated a systemd unit for host mode, install it with:
 
