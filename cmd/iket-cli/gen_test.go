@@ -1533,3 +1533,19 @@ func captureStdout(t *testing.T, fn func()) string {
 	}
 	return string(data)
 }
+
+func TestSaveDockerWizardPresetUsesPrivatePermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private-preset.yaml")
+	answers := newDefaultDockerWizardAnswers()
+	answers.AdminPassword = "a-strong-admin-password-123"
+	if err := saveDockerWizardPreset(path, answers); err != nil {
+		t.Fatalf("saveDockerWizardPreset: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat preset: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("expected preset mode 0600, got %04o", got)
+	}
+}
