@@ -73,6 +73,7 @@ Checklist:
 - disable redirects for enrollment and mTLS management clients so tokens and client identities cannot be forwarded
 - apply a bounded enrollment timeout and response-body limit
 - explicitly enforce `0600` on managed client private keys and `0700` on managed context directories, including pre-existing paths
+- expose local certificate health (CA/client validity, key-pair match, client-auth chain verification, expiry warning window) without claiming it checks remote trust or revocation
 - enforce bounded enrollment request bodies and document edge rate limiting
 - update install and security architecture docs when behavior changes
 - improve CLI errors if the likely operator fix is obvious
