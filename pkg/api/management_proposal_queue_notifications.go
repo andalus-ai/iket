@@ -50,7 +50,7 @@ func (api *ManagementAPI) reconcileProposalQueueDigestNotifications(now time.Tim
 		}
 		digest := buildProposalQueueDigestEventData(snapshot)
 		digest["environment"] = environment
-		checksum := proposalQueueDigestChecksum(digest)
+		checksum := proposalQueueNotificationChecksum(digest)
 		attention, _ := digest["attention_required"].(map[string]interface{})
 		slaBreachCount := intValue(attention["sla_breach_count"])
 		if policy.OnlyOnSLABreach && slaBreachCount == 0 {
@@ -169,6 +169,41 @@ func (api *ManagementAPI) emitProposalQueueDigestEvents(digest map[string]interf
 		})
 	}
 	return delivered
+}
+
+func proposalQueueNotificationChecksum(digest map[string]interface{}) string {
+	stable := cloneStringInterfaceMap(digest)
+	if summary, ok := digest["queue_summary"].(map[string]interface{}); ok {
+		stableSummary := cloneStringInterfaceMap(summary)
+		for _, key := range []string{"oldest_blocked", "oldest_ready", "oldest_overdue", "oldest_sla_breach"} {
+			if value, ok := stableSummary[key].(map[string]interface{}); ok {
+				stableValue := cloneStringInterfaceMap(value)
+				delete(stableValue, "age_seconds")
+				delete(stableValue, "ready_age_seconds")
+				stableSummary[key] = stableValue
+			}
+		}
+		stable["queue_summary"] = stableSummary
+	}
+	if attention, ok := digest["attention_required"].(map[string]interface{}); ok {
+		stableAttention := cloneStringInterfaceMap(attention)
+		if oldest, ok := attention["oldest_sla_breach"].(map[string]interface{}); ok {
+			stableOldest := cloneStringInterfaceMap(oldest)
+			delete(stableOldest, "age_seconds")
+			stableAttention["oldest_sla_breach"] = stableOldest
+		}
+		stable["attention_required"] = stableAttention
+	}
+	if breaches, ok := digest["top_sla_breaches"].([]map[string]interface{}); ok {
+		stableBreaches := make([]map[string]interface{}, 0, len(breaches))
+		for _, breach := range breaches {
+			stableBreach := cloneStringInterfaceMap(breach)
+			delete(stableBreach, "sla_age_seconds")
+			stableBreaches = append(stableBreaches, stableBreach)
+		}
+		stable["top_sla_breaches"] = stableBreaches
+	}
+	return proposalQueueDigestChecksum(stable)
 }
 
 func (api *ManagementAPI) autoNotifyProposalQueueDigestNotifications() {
