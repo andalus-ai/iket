@@ -1,7 +1,9 @@
 package plugin
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,5 +90,65 @@ func TestRegistryListDeduplicatesFactoryAndInstanceNames(t *testing.T) {
 	want := []string{"shared-plugin"}
 	if got := registry.List(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("List() = %v, want %v", got, want)
+	}
+}
+
+
+type closeableRegistryPhaseTestPlugin struct {
+	registryPhaseTestPlugin
+	closeCalls int
+	closeErr error
+}
+
+func (p *closeableRegistryPhaseTestPlugin) Close() error {
+	p.closeCalls++
+	return p.closeErr
+}
+
+func TestRegistryCloseAllClosesInstancesOnceAndRejectsNewPlugins(t *testing.T) {
+	registry := newRegistryTestRegistry()
+	closable := &closeableRegistryPhaseTestPlugin{registryPhaseTestPlugin: registryPhaseTestPlugin{name: "upstream"}}
+	if err := registry.Register(closable); err != nil {
+		t.Fatalf("register closeable plugin: %v", err)
+	}
+	if err := registry.CloseAll(); err != nil {
+		t.Fatalf("close registry: %v", err)
+	}
+	if closable.closeCalls != 1 {
+		t.Fatalf("Close calls = %d, want 1", closable.closeCalls)
+	}
+	if !registry.Closed() {
+		t.Fatal("registry should be closed")
+	}
+	if err := registry.CloseAll(); err != nil {
+		t.Fatalf("second close should be idempotent: %v", err)
+	}
+	if closable.closeCalls != 1 {
+		t.Fatalf("Close calls after second close = %d, want 1", closable.closeCalls)
+	}
+	if _, err := registry.Get("upstream"); err == nil {
+		t.Fatal("Get should reject after registry shutdown")
+	}
+	if err := registry.Register(&registryPhaseTestPlugin{name: "late"}); err == nil {
+		t.Fatal("Register should reject after registry shutdown")
+	}
+	if err := registry.RegisterFactory("late", func(_ *logging.Logger, _ map[string]interface{}) (engine.PhasePlugin, error) {
+		return &registryPhaseTestPlugin{name: "late"}, nil
+	}); err == nil {
+		t.Fatal("RegisterFactory should reject after registry shutdown")
+	}
+}
+
+func TestRegistryCloseAllAggregatesPluginErrors(t *testing.T) {
+	registry := newRegistryTestRegistry()
+	closable := &closeableRegistryPhaseTestPlugin{
+		registryPhaseTestPlugin: registryPhaseTestPlugin{name: "broken"},
+		closeErr: fmt.Errorf("close failed"),
+	}
+	if err := registry.Register(closable); err != nil {
+		t.Fatalf("register closeable plugin: %v", err)
+	}
+	if err := registry.CloseAll(); err == nil || !strings.Contains(err.Error(), "broken") {
+		t.Fatalf("expected named close error, got %v", err)
 	}
 }
