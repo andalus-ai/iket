@@ -18,7 +18,7 @@ func newServerDoctorCommand() *cobra.Command {
 		doctorSkipDocker bool
 	)
 
-	return &cobra.Command{
+	doctorCmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Inspect deployment scaffold and runtime state",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -46,4 +46,12 @@ func newServerDoctorCommand() *cobra.Command {
 		},
 	}
 
+	doctorCmd.Flags().StringVar(&doctorMode, "mode", "docker", "Deployment mode: docker or host")
+	doctorCmd.Flags().StringVar(&doctorDir, "output", ".", "Directory containing the deployment scaffold")
+	doctorCmd.Flags().StringVar(&doctorSystemd, "systemd-name", "", "Expected filename for the generated systemd unit")
+	doctorCmd.Flags().StringVar(&doctorContext, "context", "", "Optional CLI context name to verify against the running gateway")
+	doctorCmd.Flags().StringVar(&doctorURL, "url", "", "Optional target admin URL to verify against the generated server certificate SANs")
+	doctorCmd.Flags().BoolVar(&doctorSkipDocker, "skip-docker", false, "Skip docker/docker compose runtime checks")
+
+	return doctorCmd
 }
