@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
+	"github.com/bhangun/iket/pkg/core/backendpool"
 )
 
 func TestCompileBackendsPreservesStableIDsAndWeights(t *testing.T) {
@@ -62,5 +63,29 @@ func TestCompileBackendsRejectsDuplicateIDsAndMissingEndpoints(t *testing.T) {
 				t.Fatal("expected invalid backend configuration to be rejected")
 			}
 		})
+	}
+}
+
+func TestCompileBackendsRejectsNegativeWeight(t *testing.T) {
+	route := config.RouterConfig{Backends: []config.Backend{{
+		ID: "catalog-a", Host: "http://a.internal", Weight: -1,
+	}}}
+	if _, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items"); err == nil {
+		t.Fatal("expected negative backend weight to be rejected")
+	}
+}
+
+func TestRoutesEqualDetectsBackendConfigurationChanges(t *testing.T) {
+	compiler := &Compiler{}
+	base := &CompiledRoute{
+		Path: "/items", Upstream: "http://catalog.internal",
+		Backends: []backendpool.Backend{{ID: "catalog-a", Endpoint: "http://a.internal", Weight: 1}},
+	}
+	changed := &CompiledRoute{
+		Path: "/items", Upstream: "http://catalog.internal",
+		Backends: []backendpool.Backend{{ID: "catalog-a", Endpoint: "http://a.internal", Weight: 2}},
+	}
+	if compiler.routesEqual(base, changed) {
+		t.Fatal("backend weight change must be detected during configuration reload")
 	}
 }
