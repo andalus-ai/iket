@@ -86,14 +86,14 @@ func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, htt
 	envContent := fmt.Sprintf(hostEnvTemplate, layout.configPath, layout.servicesPath, httpPort, httpsPort, enrollmentPort, timezone)
 	systemdContent := fmt.Sprintf(hostSystemdTemplate, layout.rootDir, layout.envPath, "/usr/local/bin/iket-server", layout.configPath, layout.servicesPath)
 
-	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+	if err := writeScaffoldSecretFile(layout.configPath, []byte(configContent)); err != nil {
 		return err
 	}
 	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
 		return err
 	}
 	if withEnv {
-		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+		if err := writeScaffoldSecretFile(layout.envPath, []byte(envContent)); err != nil {
 			return err
 		}
 	}
