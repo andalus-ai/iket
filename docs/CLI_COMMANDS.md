@@ -229,3 +229,10 @@ Enabled per context to prevent accidental changes in Production.
 Applied to any command:
 - `-f, --force`: Bypass Strict Mode confirmations.
 - `--help`: View detailed help for any subcommand.
+
+
+## Management security
+
+Remote management requires both a verified mTLS client certificate and Basic Auth credentials. Configure explicit `viewer`, `operator`, or `admin` roles for each Basic Auth username; missing or unknown roles are denied when RBAC is enabled. Legacy installations with no role map retain authenticated-admin compatibility, so assign explicit least-privilege roles before production use.
+
+See [Management RBAC](security/management-rbac.md), [route permission declarations](security/management-route-permissions.md), [secure bootstrap](security/secure-bootstrap.md), and [certificate enrollment hardening](security/enrollment-hardening.md).
