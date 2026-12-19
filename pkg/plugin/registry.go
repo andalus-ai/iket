@@ -29,6 +29,8 @@ type Registry struct {
 	clientUsageObserverWires map[string]map[string]struct{}
 	logger                  *logging.Logger
 	closed                  bool
+	closeDone               chan struct{}
+	closeErr                error
 	mu        sync.RWMutex
 }
 
@@ -115,7 +117,8 @@ func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 
 // CloseAll closes every instantiated plugin that implements Close() error.
 // The registry becomes terminally closed before callbacks run, preventing new
-// instances from racing with shutdown. Plugin callbacks run outside the lock.
+// instances from racing with shutdown. Concurrent callers wait for the same
+// cleanup operation and receive the same aggregated error.
 func (r *Registry) CloseAll() error {
 	if r == nil {
 		return nil
@@ -123,10 +126,19 @@ func (r *Registry) CloseAll() error {
 
 	r.mu.Lock()
 	if r.closed {
+		done := r.closeDone
 		r.mu.Unlock()
-		return nil
+		if done != nil {
+			<-done
+		}
+		r.mu.RLock()
+		err := r.closeErr
+		r.mu.RUnlock()
+		return err
 	}
 	r.closed = true
+	r.closeDone = make(chan struct{})
+	done := r.closeDone
 	names := make([]string, 0, len(r.plugins))
 	for name := range r.plugins {
 		names = append(names, name)
@@ -148,7 +160,13 @@ func (r *Registry) CloseAll() error {
 			closeErrors = append(closeErrors, fmt.Errorf("close plugin %q: %w", names[i], err))
 		}
 	}
-	return errors.Join(closeErrors...)
+	closeErr := errors.Join(closeErrors...)
+
+	r.mu.Lock()
+	r.closeErr = closeErr
+	close(done)
+	r.mu.Unlock()
+	return closeErr
 }
 
 // Closed reports whether the registry has entered its terminal shutdown state.
