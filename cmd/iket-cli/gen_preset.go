@@ -56,7 +56,7 @@ func newDefaultDockerWizardAnswers() dockerWizardAnswers {
 		OutputDir:           "./iket-docker",
 		DeploymentName:      "iket",
 		ImageName:           "bhangun/iket:latest",
-		AdminPassword:       "change-this-password",
+		AdminPassword:       os.Getenv("IKET_ADMIN_PASSWORD"),
 		HTTPPort:            "7100",
 		HTTPSPort:           "8443",
 		EnrollmentPort:      "9443",
@@ -121,7 +121,7 @@ func saveDockerWizardPreset(path string, answers dockerWizardAnswers) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(resolvedPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(resolvedPath), 0700); err != nil {
 		return err
 	}
 	payload := answers
@@ -132,10 +132,7 @@ func saveDockerWizardPreset(path string, answers dockerWizardAnswers) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(resolvedPath, data, 0644); err != nil {
-		return err
-	}
-	return nil
+	return writeScaffoldSecretFile(resolvedPath, data)
 }
 
 func formatDockerWizardPresetYAML(answers dockerWizardAnswers) (string, error) {
