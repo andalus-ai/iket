@@ -26,6 +26,9 @@ func stageManagedContextCerts(name, caPEM, certPEM, keyPEM string) (Context, err
 	if err := os.Chmod(baseDir, 0700); err != nil {
 		return Context{}, fmt.Errorf("restrict managed certificate directory permissions: %w", err)
 	}
+	if err := secureLegacyManagedCertFiles(baseDir); err != nil {
+		return Context{}, err
+	}
 
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -131,3 +134,34 @@ func discardStagedManagedContextCerts(name string, ctx Context) {
 	_ = os.RemoveAll(certDir)
 }
 
+
+
+// secureLegacyManagedCertFiles tightens permissions on the pre-generation
+// layout without following symlinks or modifying the files' contents. Older
+// CLI contexts may still reference these paths, so preserve them in place.
+func secureLegacyManagedCertFiles(baseDir string) error {
+	for _, item := range []struct {
+		name string
+		mode os.FileMode
+	}{
+		{name: "ca.crt", mode: 0644},
+		{name: "client.crt", mode: 0644},
+		{name: "client.key", mode: 0600},
+	} {
+		path := filepath.Join(baseDir, item.name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect legacy managed certificate file %s: %w", item.name, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("legacy managed certificate path %s is not a regular file", item.name)
+		}
+		if err := os.Chmod(path, item.mode); err != nil {
+			return fmt.Errorf("secure legacy managed certificate file %s: %w", item.name, err)
+		}
+	}
+	return nil
+}
