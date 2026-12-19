@@ -341,7 +341,7 @@ security:
 
 storage:
   mode: "postgres"
-  postgres_url: "${IKET_POSTGRES_URL:-postgres://iket:iket@127.0.0.1:55432/iket?sslmode=disable}"
+  postgres_url: "${IKET_POSTGRES_URL:?Set IKET_POSTGRES_URL in the environment}"
   mirror_files: true
 
 plugins: {}
@@ -352,7 +352,7 @@ IKET_SERVICES=%s
 IKET_HTTP_PORT=%s
 IKET_HTTPS_PORT=%s
 IKET_ENROLLMENT_PORT=%s
-IKET_POSTGRES_URL=postgres://iket:iket@127.0.0.1:55432/iket?sslmode=disable
+IKET_POSTGRES_URL=
 TZ=%s
 `
 
