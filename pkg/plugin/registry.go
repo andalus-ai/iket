@@ -177,6 +177,8 @@ func (r *Registry) Closed() bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.closed
+}
+
 // GetIfExists returns an already-created plugin instance without invoking its factory.
 // It is intended for observation and shutdown paths where reading state must
 // never create or initialize a new plugin as a side effect.
