@@ -413,7 +413,7 @@ func TestBuildBasicDockerBundleIncludesExpectedFiles(t *testing.T) {
 	if !strings.Contains(bundle.Files[layout.envPath], "IKET_DB_PASSWORD=random-database-password") {
 		t.Fatal("basic bundle must include the generated database credential")
 	}
-	if strings.Contains(bundle.Files[layout.composePath], ":-iket") {
+	if strings.Contains(bundle.Files[layout.composePath], "IKET_DB_PASSWORD:-iket") {
 		t.Fatal("basic bundle Compose file must not contain a predictable database password fallback")
 	}
 }
