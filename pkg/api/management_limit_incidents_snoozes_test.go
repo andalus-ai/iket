@@ -343,9 +343,7 @@ func TestSnoozeGatewayLimitClassIncidentUpdatesStateAndFiltersAlerts(t *testing.
 				Routes: []config.RouterConfig{{
 					Path:    "/ai/chat",
 					Methods: []string{"POST"},
-					Backends: []config.Backend{
-						{URLPattern: "/"},
-					},
+					Backends: []config.Backend{{URLPattern: "/"}},
 				}},
 			}},
 		}},
