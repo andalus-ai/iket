@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -27,6 +28,9 @@ type Registry struct {
 	plugins                 map[string]engine.PhasePlugin
 	clientUsageObserverWires map[string]map[string]struct{}
 	logger                  *logging.Logger
+	closed                  bool
+	closeDone               chan struct{}
+	closeErr                error
 	mu        sync.RWMutex
 }
 
@@ -44,6 +48,9 @@ func (r *Registry) RegisterFactory(name string, factory Factory) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	if r.closed {
+		return fmt.Errorf("plugin registry is closed")
+	}
 	if _, exists := r.factories[name]; exists {
 		return fmt.Errorf("factory already registered: %s", name)
 	}
@@ -60,6 +67,10 @@ func (r *Registry) RegisterFactory(name string, factory Factory) error {
 // Get retrieves or creates a plugin instance
 func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 	r.mu.RLock()
+	if r.closed {
+		r.mu.RUnlock()
+		return nil, fmt.Errorf("plugin registry is closed")
+	}
 
 	// Check if plugin already exists
 	if plugin, exists := r.plugins[name]; exists {
@@ -79,7 +90,10 @@ func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// Double-check after acquiring write lock
+	// Double-check lifecycle and cache after acquiring write lock.
+	if r.closed {
+		return nil, fmt.Errorf("plugin registry is closed")
+	}
 	if plugin, exists := r.plugins[name]; exists {
 		return plugin, nil
 	}
@@ -101,6 +115,68 @@ func (r *Registry) Get(name string) (engine.PhasePlugin, error) {
 	return plugin, nil
 }
 
+// CloseAll closes every instantiated plugin that implements Close() error.
+// The registry becomes terminally closed before callbacks run, preventing new
+// instances from racing with shutdown. Concurrent callers wait for the same
+// cleanup operation and receive the same aggregated error.
+func (r *Registry) CloseAll() error {
+	if r == nil {
+		return nil
+	}
+
+	r.mu.Lock()
+	if r.closed {
+		done := r.closeDone
+		r.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		r.mu.RLock()
+		err := r.closeErr
+		r.mu.RUnlock()
+		return err
+	}
+	r.closed = true
+	r.closeDone = make(chan struct{})
+	done := r.closeDone
+	names := make([]string, 0, len(r.plugins))
+	for name := range r.plugins {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	instances := make([]engine.PhasePlugin, 0, len(names))
+	for _, name := range names {
+		instances = append(instances, r.plugins[name])
+	}
+	r.mu.Unlock()
+
+	var closeErrors []error
+	for i, instance := range instances {
+		closer, ok := instance.(interface{ Close() error })
+		if !ok || closer == nil {
+			continue
+		}
+		if err := closer.Close(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("close plugin %q: %w", names[i], err))
+		}
+	}
+	closeErr := errors.Join(closeErrors...)
+
+	r.mu.Lock()
+	r.closeErr = closeErr
+	close(done)
+	r.mu.Unlock()
+	return closeErr
+}
+
+// Closed reports whether the registry has entered its terminal shutdown state.
+func (r *Registry) Closed() bool {
+	if r == nil {
+		return true
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.closed
 // GetIfExists returns an already-created plugin instance without invoking its factory.
 // It is intended for observation and shutdown paths where reading state must
 // never create or initialize a new plugin as a side effect.
@@ -343,6 +419,7 @@ func (r *Registry) Register(p engine.PhasePlugin) error {
 	if name == "" { return fmt.Errorf("plugin name is empty") }
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed { return fmt.Errorf("plugin registry is closed") }
 	if _, exists := r.plugins[name]; exists { return fmt.Errorf("plugin already registered: %s", name) }
 	r.plugins[name] = p
 	return nil

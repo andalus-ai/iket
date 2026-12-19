@@ -84,3 +84,14 @@ Avoid:
 - Update relevant package docs, examples, and operational documentation when behavior or configuration changes.
 - Document public interfaces, security assumptions, lifecycle, concurrency, and failure semantics.
 - Keep this guide current when repository architecture or engineering conventions materially change.
+
+
+## Plugin resource lifecycle
+
+- Keep `engine.PhasePlugin` backward compatible; resource-owning plugins may implement the optional `Close() error` capability.
+- The runtime owns its plugin registry and must close instantiated plugin resources only after HTTP handlers and admission-tracked upgraded requests drain successfully.
+- Registry shutdown must be terminal and idempotent. Concurrent `CloseAll` callers must wait for the same cleanup completion/result. Reject new factory registration, plugin registration, and lazy instance creation after closure.
+- Snapshot plugin instances under the registry lock and call plugin cleanup outside the lock in deterministic name order; never instantiate factories during shutdown.
+- Continue closing remaining plugins after an individual cleanup error and aggregate errors with plugin names.
+- If request draining times out, force-close ordinary server connections but do not invoke plugin cleanup while active work may still use plugin resources.
+- Plugin cleanup must be idempotent, safe after partial initialization, and use bounded cancellation/join behavior for owned background workers.

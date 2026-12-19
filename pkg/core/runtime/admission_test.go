@@ -4,6 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
+
+	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/plugin"
 	"testing"
 
 	"github.com/bhangun/iket/pkg/core/admission"
@@ -66,4 +70,34 @@ func TestGatewayAdmissionDiagnosticsExposeRuntimeLimiter(t *testing.T) {
 		t.Fatalf("unexpected gateway admission diagnostics: %+v", snapshot)
 	}
 	release()
+}
+
+
+type runtimeCloseablePlugin struct {
+	closeCalls int
+}
+
+func (*runtimeCloseablePlugin) Name() string { return "runtime-closeable" }
+func (*runtimeCloseablePlugin) Phase() engine.Phase { return engine.PhaseAuth }
+func (*runtimeCloseablePlugin) Priority() int { return 0 }
+func (*runtimeCloseablePlugin) Execute(*engine.ExecutionContext) error { return nil }
+func (*runtimeCloseablePlugin) OnFailure() engine.FailureMode { return engine.FailureModeDeny }
+func (*runtimeCloseablePlugin) Initialize(map[string]interface{}) error { return nil }
+func (*runtimeCloseablePlugin) Timeout() time.Duration { return 0 }
+func (p *runtimeCloseablePlugin) Close() error { p.closeCalls++; return nil }
+
+func TestGatewayShutdownClosesPluginsWhenServerWasNeverStarted(t *testing.T) {
+	registry := plugin.NewRegistry(nil)
+	instance := &runtimeCloseablePlugin{}
+	if err := registry.Register(instance); err != nil {
+		t.Fatalf("register plugin: %v", err)
+	}
+	gateway := &Gateway{registry: registry, shutdown: make(chan struct{})}
+	gateway.Shutdown()
+	if instance.closeCalls != 1 {
+		t.Fatalf("plugin Close calls = %d, want 1", instance.closeCalls)
+	}
+	if !registry.Closed() {
+		t.Fatal("plugin registry should be closed")
+	}
 }
