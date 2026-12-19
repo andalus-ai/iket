@@ -265,3 +265,18 @@ When changing proxy configuration or transport lifecycle:
 - Export current capacity/in-flight/available/draining state as gauges and cumulative accepted/rejected observations as monotonic counters.
 - Keep status labels to a fixed enum and never add route, host, URL, client, tenant, request ID, or raw error labels.
 - Refresh gauges at scrape time and test repeated scrapes do not double-count cumulative limiter snapshots.
+
+
+## Skill: Plugin Resource Lifecycle
+
+Use this when touching plugin registry ownership, runtime shutdown, upstream transports, or plugins that own goroutines, sockets, files, or background workers.
+
+Checklist:
+- Keep `PhasePlugin` backward compatible; resource cleanup is an optional `Close() error` capability.
+- Close only instantiated plugins; registry shutdown must not invoke factories.
+- Make registry shutdown terminal and idempotent, and reject new registrations or lazy plugin creation after shutdown begins.
+- Snapshot instances under the registry lock, then invoke plugin callbacks outside the lock in deterministic name order.
+- Drain ordinary HTTP handlers and admission-tracked upgraded connections before closing plugin resources.
+- On drain timeout, force-close the server and report the timeout; do not run plugin cleanup while requests may still be using plugin resources.
+- Aggregate and return plugin close errors without skipping later plugin cleanup.
+- Test concurrent/repeated shutdown, close errors, lazy factory races, and runtime integration.
