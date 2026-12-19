@@ -116,7 +116,7 @@ func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, htt
 	fmt.Printf("  - %s\n", layout.logsDir)
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  1. Keep %s private; its bootstrap credentials are already configured.\n", layout.configPath)
 	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
 	if withEnv {
 		fmt.Printf("  3. Adjust %s if you want different ports or PostgreSQL connection settings.\n", layout.envPath)
