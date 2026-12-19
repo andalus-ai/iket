@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -135,6 +136,30 @@ func initContextCmd(rootCmd *cobra.Command) {
 		},
 	}
 
+	certStatusCmd := &cobra.Command{
+		Use:   "cert-status [name]",
+		Short: "Inspect local CA and client certificate validity for a context",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := loadCLIConfig()
+			if err != nil { return err }
+			name := cfg.CurrentContext
+			if len(args) == 1 { name = args[0] }
+			ctx, ok := cfg.Contexts[name]
+			if !ok { return fmt.Errorf("context %q not found", name) }
+			items, err := inspectContextCertificates(ctx, time.Now())
+			if err != nil { return err }
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(w, "CERTIFICATE\tSTATUS\tDAYS LEFT\tNOT AFTER\tSUBJECT")
+			for _, item := range items {
+				fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", item.Name, item.Status, item.DaysLeft, item.NotAfter.Format(time.RFC3339), item.Subject)
+			}
+			if err := w.Flush(); err != nil { return err }
+			if certificateHealthHasCriticalIssue(items) { return fmt.Errorf("context %q has an expired, not-yet-valid, or untrusted certificate", name) }
+			return nil
+		},
+	}
+
 	// Add context
 	var (
 		addURL        string
@@ -256,6 +281,6 @@ func initContextCmd(rootCmd *cobra.Command) {
 		},
 	}
 
-	contextCmd.AddCommand(listCmd, useCmd, testCmd, addCmd, deleteCmd)
+	contextCmd.AddCommand(listCmd, useCmd, testCmd, certStatusCmd, addCmd, deleteCmd)
 	rootCmd.AddCommand(contextCmd)
 }
