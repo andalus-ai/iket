@@ -80,7 +80,7 @@ func initEnrollCmd(rootCmd *cobra.Command) {
 				if err != nil {
 					return err
 				}
-				if err := os.WriteFile(tokenOutput, data, 0600); err != nil {
+				if err := writeManagedFile(tokenOutput, data, 0600); err != nil {
 					return err
 				}
 				fmt.Printf("Enrollment token saved to %s\n", tokenOutput)
@@ -330,6 +330,9 @@ func redeemEnrollment(bundle enrollmentBundle, csrPEM string) (enrollmentRedeemR
 		return enrollmentRedeemResponse{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return enrollmentRedeemResponse{}, fmt.Errorf("enrollment endpoint returned HTTP redirect (%d); redirects are disabled for credential safety", resp.StatusCode)
+	}
 
 	const maxEnrollmentResponseBytes = 1 << 20
 	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxEnrollmentResponseBytes+1))
