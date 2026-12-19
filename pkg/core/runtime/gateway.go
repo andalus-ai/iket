@@ -38,6 +38,7 @@ type Gateway struct {
 
 	// HTTP routing
 	router *mux.Router
+	serverMu sync.RWMutex
 	server *http.Server
 
 	proxyFallbackMu         sync.Mutex
@@ -598,6 +599,11 @@ func (g *Gateway) GetConfigHistory() []string {
 
 // Serve starts the HTTP server
 func (g *Gateway) Serve(ctx context.Context) error {
+	select {
+	case <-g.shutdown:
+		return g.closePlugins()
+	default:
+	}
 	cfg := g.getCurrentConfig()
 	if cfg == nil || cfg.Globals == nil {
 		return fmt.Errorf("no configuration loaded")
@@ -608,10 +614,19 @@ func (g *Gateway) Serve(ctx context.Context) error {
 		port = 8080
 	}
 
-	g.server = &http.Server{
+	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", port),
 		Handler: g.router,
 	}
+	g.serverMu.Lock()
+	select {
+	case <-g.shutdown:
+		g.serverMu.Unlock()
+		return g.closePlugins()
+	default:
+		g.server = server
+	}
+	g.serverMu.Unlock()
 
 	g.logger.Info("Starting HTTP server",
 		logging.Int("port", int(port)),
@@ -623,7 +638,7 @@ func (g *Gateway) Serve(ctx context.Context) error {
 	// Start server
 	errChan := make(chan error, 1)
 	go func() {
-		if err := g.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errChan <- err
 		}
 	}()
@@ -663,8 +678,8 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 	}
 	defer cancel()
-	if err := g.server.Shutdown(ctx); err != nil {
-		_ = g.server.Close()
+	if err := server.Shutdown(ctx); err != nil {
+		_ = server.Close()
 		return fmt.Errorf("graceful gateway shutdown: %w", err)
 	}
 	// net/http does not include hijacked connections in Server.Shutdown's
@@ -672,16 +687,21 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 	// handlers, so wait for those to finish within the same bounded deadline.
 	if g.admission != nil {
 		if err := g.admission.Wait(ctx); err != nil {
-			_ = g.server.Close()
+			_ = server.Close()
 			return fmt.Errorf("gateway request drain: %w", err)
 		}
 	}
 	// Plugin transports and other resources are closed only after ordinary
 	// handlers and admission-tracked upgraded connections have drained.
-	if g.registry != nil {
-		if err := g.registry.CloseAll(); err != nil {
-			return fmt.Errorf("close gateway plugins: %w", err)
-		}
+	return g.closePlugins()
+}
+
+func (g *Gateway) closePlugins() error {
+	if g == nil || g.registry == nil {
+		return nil
+	}
+	if err := g.registry.CloseAll(); err != nil {
+		return fmt.Errorf("close gateway plugins: %w", err)
 	}
 	return nil
 }
@@ -702,8 +722,20 @@ func (g *Gateway) Shutdown() {
 		g.admission.BeginDrain()
 	}
 
-	g.logger.Info("Gateway shutting down")
-	g.configManager.Close()
+	if g.logger != nil {
+		g.logger.Info("Gateway shutting down")
+	}
+	if g.configManager != nil {
+		g.configManager.Close()
+	}
+	g.serverMu.RLock()
+	serverStarted := g.server != nil
+	g.serverMu.RUnlock()
+	if !serverStarted {
+		if err := g.closePlugins(); err != nil && g.logger != nil {
+			g.logger.Error("Failed to close gateway plugins", err)
+		}
+	}
 }
 
 // Utility functions
