@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/backendpool"
+	"github.com/bhangun/iket/pkg/core/compiler"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
