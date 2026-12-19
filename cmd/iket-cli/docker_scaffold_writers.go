@@ -7,23 +7,27 @@ import (
 	"strings"
 )
 
-func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
+func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
 	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
-	configContent := fmt.Sprintf(prebuiltConfigTemplate, adminPassword)
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, timezone)
+	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
+	if err != nil {
+		return fmt.Errorf("encode admin password for YAML: %w", err)
+	}
+	configContent := fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, databasePassword, timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+	if err := writeScaffoldSecretFile(layout.configPath, []byte(configContent)); err != nil {
 		return err
 	}
 	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
 		return err
 	}
 	if withEnv {
-		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+		if err := writeScaffoldSecretFile(layout.envPath, []byte(envContent)); err != nil {
 			return err
 		}
 	}
@@ -47,7 +51,7 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 	fmt.Printf("  - %s\n", layout.logsDir)
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  1. Keep %s private; its bootstrap credentials are already configured.\n", layout.configPath)
 	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
 	if withEnv {
 		fmt.Printf("  3. Adjust %s if you want different ports, image tags, database credentials, or UID/GID mapping.\n", layout.envPath)
@@ -64,6 +68,10 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 }
 
 func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, httpsPort, enrollmentPort, timezone string, withEnv, withSystemd bool) error {
+	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
+	if err != nil {
+		return fmt.Errorf("encode admin password for YAML: %w", err)
+	}
 	configContent := fmt.Sprintf(
 		hostConfigTemplate,
 		httpPort,
@@ -73,19 +81,19 @@ func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, htt
 		filepath.Join(layout.certsDir, "server.crt"),
 		filepath.Join(layout.certsDir, "server.key"),
 		filepath.Join(layout.certsDir, "ca.crt"),
-		adminPassword,
+		quotedAdminPassword,
 	)
 	envContent := fmt.Sprintf(hostEnvTemplate, layout.configPath, layout.servicesPath, httpPort, httpsPort, enrollmentPort, timezone)
 	systemdContent := fmt.Sprintf(hostSystemdTemplate, layout.rootDir, layout.envPath, "/usr/local/bin/iket-server", layout.configPath, layout.servicesPath)
 
-	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+	if err := writeScaffoldSecretFile(layout.configPath, []byte(configContent)); err != nil {
 		return err
 	}
 	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
 		return err
 	}
 	if withEnv {
-		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+		if err := writeScaffoldSecretFile(layout.envPath, []byte(envContent)); err != nil {
 			return err
 		}
 	}
@@ -108,7 +116,7 @@ func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, htt
 	fmt.Printf("  - %s\n", layout.logsDir)
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  1. Keep %s private; its bootstrap credentials are already configured.\n", layout.configPath)
 	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
 	if withEnv {
 		fmt.Printf("  3. Adjust %s if you want different ports or PostgreSQL connection settings.\n", layout.envPath)

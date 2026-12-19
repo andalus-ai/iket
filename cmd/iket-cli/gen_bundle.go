@@ -8,16 +8,20 @@ import (
 	"strings"
 )
 
-func buildBasicDockerBundle(layout serverScaffoldLayout) generatedScaffoldBundle {
+func buildBasicDockerBundle(layout serverScaffoldLayout, adminPassword, databasePassword string) (generatedScaffoldBundle, error) {
+	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
+	if err != nil {
+		return generatedScaffoldBundle{}, fmt.Errorf("encode admin password for YAML: %w", err)
+	}
 	return generatedScaffoldBundle{
 		RootDir: layout.rootDir,
 		Files: map[string]string{
 			layout.composePath:  fmt.Sprintf(prebuiltDockerComposeTemplate, "bhangun/iket:latest", "7100", "8443", "9443", "UTC"),
-			layout.configPath:   fmt.Sprintf(prebuiltConfigTemplate, "change-this-password"),
+			layout.configPath:   fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword),
 			layout.servicesPath: serviceConfigTemplate,
-			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), "7100", "8443", "9443", "UTC"),
+			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), "7100", "8443", "9443", databasePassword, "UTC"),
 		},
-	}
+	}, nil
 }
 
 func buildAdvancedDockerBundle(layout serverScaffoldLayout, answers dockerWizardAnswers) (generatedScaffoldBundle, error) {
@@ -30,7 +34,14 @@ func buildAdvancedDockerBundle(layout serverScaffoldLayout, answers dockerWizard
 	if err != nil {
 		return generatedScaffoldBundle{}, err
 	}
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, answers.Timezone)
+	databasePassword := ""
+	if answers.WithEnv {
+		databasePassword, err = generateScaffoldSecret()
+		if err != nil {
+			return generatedScaffoldBundle{}, fmt.Errorf("generate database password: %w", err)
+		}
+	}
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, databasePassword, answers.Timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	files := map[string]string{
@@ -65,19 +76,20 @@ func emitScaffoldBundle(layout serverScaffoldLayout, bundle generatedScaffoldBun
 }
 
 func writeScaffoldBundle(layout serverScaffoldLayout, bundle generatedScaffoldBundle, overwrite bool) error {
-	for _, dir := range []string{layout.rootDir, layout.configDir, layout.certsDir, layout.logsDir} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return err
-		}
-	}
 	withEnv := bundleHasPath(bundle, layout.envPath)
 	withSystemd := bundleHasPath(bundle, layout.systemdPath)
-	if err := ensureScaffoldTargets(layout, withEnv, withSystemd, overwrite); err != nil {
+	if err := prepareServerScaffold(layout, "docker", withEnv, withSystemd, overwrite); err != nil {
 		return err
 	}
 	paths := sortedBundlePaths(bundle)
 	for _, path := range paths {
-		if err := os.WriteFile(path, []byte(bundle.Files[path]), 0644); err != nil {
+		var err error
+		if path == layout.configPath || path == layout.envPath {
+			err = writeScaffoldSecretFile(path, []byte(bundle.Files[path]))
+		} else {
+			err = os.WriteFile(path, []byte(bundle.Files[path]), 0644)
+		}
+		if err != nil {
 			return err
 		}
 	}

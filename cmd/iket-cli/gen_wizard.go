@@ -54,7 +54,6 @@ func runDockerGenerationWizard(options genWizardOptions) error {
 	answers.HTTPPort = promptString(reader, "Published HTTP port", answers.HTTPPort)
 	answers.HTTPSPort = promptString(reader, "Published admin HTTPS port", answers.HTTPSPort)
 	answers.EnrollmentPort = promptString(reader, "Published enrollment port", answers.EnrollmentPort)
-	answers.AdminPassword = promptString(reader, "Initial admin password", answers.AdminPassword)
 	answers.EnableBasicAuth = promptYesNo(reader, "Enable global basic auth for all gateway traffic", answers.EnableBasicAuth)
 	answers.ServerNames = promptCSV(reader, "TLS server names", answers.ServerNames)
 	answers.ServerIPs = promptCSV(reader, "TLS server IPs", answers.ServerIPs)

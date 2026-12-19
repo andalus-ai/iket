@@ -10,7 +10,7 @@ services:
     environment:
       - POSTGRES_DB=${IKET_DB_NAME:-iket}
       - POSTGRES_USER=${IKET_DB_USER:-iket}
-      - POSTGRES_PASSWORD=${IKET_DB_PASSWORD:-iket}
+      - POSTGRES_PASSWORD=${IKET_DB_PASSWORD:?Set IKET_DB_PASSWORD in .env or the environment}
     volumes:
       - iket-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -34,7 +34,7 @@ services:
     environment:
       - TZ=${TZ:-%s}
       - IKET_CERTS_DIR=/app/certs
-      - IKET_POSTGRES_URL=postgres://${IKET_DB_USER:-iket}:${IKET_DB_PASSWORD:-iket}@postgres:5432/${IKET_DB_NAME:-iket}?sslmode=disable
+      - IKET_POSTGRES_URL=postgres://${IKET_DB_USER:-iket}:${IKET_DB_PASSWORD:?Set IKET_DB_PASSWORD in .env or the environment}@postgres:5432/${IKET_DB_NAME:-iket}?sslmode=disable
     command: ["--config", "/app/config/config.yaml", "--services", "/app/config/service.yaml"]
     volumes:
       - ./config:/app/config:ro
@@ -72,7 +72,7 @@ security:
     generateSharedClient: false
   enableBasicAuth: true
   basicAuthUsers:
-    admin: "%s"
+    admin: %s
   mutationPolicy:
     enabled: false
     enforcedScopes: ["all"]
@@ -168,7 +168,7 @@ security:
 
 storage:
   mode: "postgres"
-  postgres_url: "${IKET_POSTGRES_URL:-postgres://iket:iket@postgres:5432/iket?sslmode=disable}"
+  postgres_url: "${IKET_POSTGRES_URL}"
   mirror_files: true
 
 plugins: {}
@@ -197,7 +197,7 @@ IKET_HTTPS_PORT=%s
 IKET_ENROLLMENT_PORT=%s
 IKET_DB_NAME=iket
 IKET_DB_USER=iket
-IKET_DB_PASSWORD=iket
+IKET_DB_PASSWORD=%s
 TZ=%s
 `
 
@@ -341,7 +341,7 @@ security:
 
 storage:
   mode: "postgres"
-  postgres_url: "${IKET_POSTGRES_URL:-postgres://iket:iket@127.0.0.1:55432/iket?sslmode=disable}"
+  postgres_url: "${IKET_POSTGRES_URL}"
   mirror_files: true
 
 plugins: {}
@@ -352,7 +352,7 @@ IKET_SERVICES=%s
 IKET_HTTP_PORT=%s
 IKET_HTTPS_PORT=%s
 IKET_ENROLLMENT_PORT=%s
-IKET_POSTGRES_URL=postgres://iket:iket@127.0.0.1:55432/iket?sslmode=disable
+IKET_POSTGRES_URL=
 TZ=%s
 `
 

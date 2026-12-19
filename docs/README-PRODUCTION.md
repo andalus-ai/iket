@@ -9,7 +9,9 @@ Iket supports host-native and Docker deployments. Prefer generated scaffolds ove
 Docker deployment:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode docker --output ./iket-deployment
+unset IKET_ADMIN_PASSWORD
 cd ./iket-deployment
 docker compose config
 docker compose up -d
@@ -19,8 +21,11 @@ iket server doctor --mode docker --output .
 Host-native deployment:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode host --output ./iket-deployment
+unset IKET_ADMIN_PASSWORD
 cd ./iket-deployment
+export IKET_POSTGRES_URL="postgres://<user>:<password>@127.0.0.1:5432/iket?sslmode=disable"
 iket server doctor --mode host --output .
 ```
 
@@ -59,25 +64,26 @@ Management route authorization is declared per HTTP method and route template. A
 
 ## Bootstrap secrets
 
-Do not assume that every generated scaffold reads its credentials from `.env`. The current `iket server init` implementation writes the admin Basic Auth password directly into `config/config.yaml`:
+The server scaffold requires an explicit initial Basic Auth password. Prefer the environment variable so the secret is not exposed in shell history or process arguments:
 
-- The `--admin-password` flag defaults to the insecure literal `change-this-password`.
-- The selected value is interpolated into the generated YAML; the generated `.env` template does not populate `IKET_ADMIN_PASSWORD`.
-- Newly created scaffold configuration files are written with mode `0644`; restrict access before starting the gateway.
+```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
+iket server init --mode docker --output ./iket-deployment
+unset IKET_ADMIN_PASSWORD
+cd ./iket-deployment
+```
 
-**Required before first production start:**
+The CLI rejects a missing password, passwords shorter than 16 bytes, and control characters. The explicit `--admin-password` flag remains available for automation, but environment injection is preferred. The value is safely quoted as a YAML single-quoted scalar. The separate `iket gen --docker` wizard follows the same contract: basic generation requires `IKET_ADMIN_PASSWORD`, and advanced generation accepts that variable or a protected preset/`--set admin-password` override. Saved generator presets are also written privately.
 
-1. Generate the scaffold, but do not start Iket yet.
-2. Replace the default admin password with a strong, unique secret in `config/config.yaml`, or supply a protected value with `--admin-password` when generating the scaffold.
-3. Restrict the configuration file and containing directory (for example, `chmod 600 config/config.yaml` and limit directory access to the service account).
-4. Keep the secret out of source control, container images, shell history, process listings, tickets, and logs. If passing it as a command-line argument, account for shell-history and process-argument exposure.
-5. Rotate any credentials that may have been exposed during bootstrap.
+Generated secret-bearing files are private:
+- `config/config.yaml` and `.env` are created with mode `0600`, including when `--force` replaces an existing file.
+- `config/` and `certs/` are restricted to mode `0700`.
+- The Docker scaffold generates a fresh, URL-safe PostgreSQL password in `.env`; Compose has no predictable password fallback and fails if the required database secret is absent.
+- Host-mode scaffolds leave `IKET_POSTGRES_URL` empty and require an operator-provided connection string before starting the service. Do not start the host deployment until this is configured.
 
-The generated `.env` file currently carries deployment overrides and runtime hints such as ports, UID/GID, timezone, and database connection settings; it is not a general secret manager. For manually maintained configuration, use environment references only for fields that the current configuration loader expands, and verify the resulting effective configuration before deployment.
+Keep the generated `.env` and `config/config.yaml` out of source control, container images, tickets, and logs. Back them up only through an approved encrypted backup process. Restrict access to the deployment root and ensure the service account can read the protected configuration and environment file.
 
 Do not assume `IKET_CLIENT_SECRET` or `IKET_API_KEY` is required by every scaffold. Configure credentials for the authentication features actually enabled; if HS* JWT validation is enabled, protect the configured JWT signing secret separately.
-
-**Implementation hardening follow-up:** the CLI's insecure default admin password and permissive generated file mode should be changed in code (prefer requiring an explicit password or generating a one-time secret, and creating sensitive config files with restrictive permissions). This documentation records the current behavior; it does not claim that the implementation issue is fixed.
 
 See [Secure bootstrap credentials](security/secure-bootstrap.md) for the management API's fail-closed startup behavior.
 

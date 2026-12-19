@@ -168,9 +168,6 @@ func collectDockerWizardWarnings(answers dockerWizardAnswers) []dockerWizardWarn
 	if strings.Contains(strings.ToLower(strings.TrimSpace(answers.ImageName)), ":latest") {
 		warnings = append(warnings, dockerWizardWarning{Category: "deployment", Message: "image uses a `latest` tag; pin a versioned image for repeatable deployments"})
 	}
-	if strings.Contains(strings.ToLower(strings.TrimSpace(answers.AdminPassword)), "change-this-password") {
-		warnings = append(warnings, dockerWizardWarning{Category: "security", Message: "admin password is still the default placeholder"})
-	}
 	if strings.ToLower(strings.TrimSpace(answers.Timezone)) == "utc" {
 		warnings = append(warnings, dockerWizardWarning{Category: "deployment", Message: "timezone is still the default UTC value"})
 	}

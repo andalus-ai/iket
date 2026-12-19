@@ -117,7 +117,9 @@ cd ~/iket-docker
 If you already have `iket` available on the remote server, the quickest way is:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode docker --output ~/iket-docker --with-systemd
+unset IKET_ADMIN_PASSWORD
 cd ~/iket-docker
 docker compose up -d
 iket server doctor --mode docker --output ~/iket-docker
@@ -127,6 +129,8 @@ This generates the same compose/config scaffold automatically, plus:
 - `.env` for image and port overrides
 - `config/service.yaml` for service and route definitions
 - `iket-docker.service` if `--with-systemd` is used
+
+The generated `config/config.yaml` and `.env` are private (`0600`); `config/` and `certs/` are restricted (`0700`). The Docker scaffold generates a random PostgreSQL password in `.env`. Keep both secret-bearing files out of source control and backups that are not encrypted. If you omit `--with-env`, provide the required database variables in the environment before running Compose.
 
 The generated Docker scaffold also runs the container with the host UID/GID by default. That is important because Iket auto-generates certs and writes cert/log files into mounted host directories, and the container user must be able to write to those paths.
 
@@ -425,7 +429,11 @@ iket server doctor --mode docker --output ~/iket-docker --url https://103.16.199
 For a host-native deployment without Docker:
 
 ```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
 iket server init --mode host --output ~/iket-host --with-systemd
+unset IKET_ADMIN_PASSWORD
+# Configure IKET_POSTGRES_URL before starting the host deployment.
+export IKET_POSTGRES_URL="postgres://<user>:<password>@127.0.0.1:5432/iket?sslmode=disable"
 iket-server --config ~/iket-host/config/config.yaml
 iket server doctor --mode host --output ~/iket-host
 ```
@@ -437,7 +445,7 @@ This scaffold creates:
 - `iket.service` if `--with-systemd` is used
 - `certs/`
 - `logs/`
-- PostgreSQL connection defaults via `.env`
+- an empty `IKET_POSTGRES_URL` setting in `.env`, which must be configured for the host PostgreSQL instance before startup
 
 If you generated a systemd unit for host mode, install it with:
 

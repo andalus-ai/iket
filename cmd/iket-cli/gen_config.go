@@ -7,7 +7,11 @@ import (
 )
 
 func buildGeneratedDockerConfigYAML(answers dockerWizardAnswers) (string, error) {
-	configText := fmt.Sprintf(prebuiltConfigTemplate, answers.AdminPassword)
+	quotedAdminPassword, err := quoteScaffoldYAMLString(answers.AdminPassword)
+	if err != nil {
+		return "", fmt.Errorf("encode admin password for YAML: %w", err)
+	}
+	configText := fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword)
 	var cfg map[string]interface{}
 	if err := yaml.Unmarshal([]byte(configText), &cfg); err != nil {
 		return "", err
