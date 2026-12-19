@@ -18,7 +18,7 @@ If the HTTP or admission drain times out, the runtime force-closes ordinary serv
 
 ## Registry guarantees
 
-- `CloseAll` is idempotent and marks the registry closed before invoking callbacks.
+- `CloseAll` is idempotent, marks the registry closed before invoking callbacks, and makes concurrent callers wait for the same cleanup result.
 - New plugin factories, registrations, and lazy instance creation are rejected after closure.
 - Plugin callbacks execute outside the registry mutex to avoid deadlocks and long lock holds.
 - Only already-instantiated plugins are closed; factory-only entries are untouched.
