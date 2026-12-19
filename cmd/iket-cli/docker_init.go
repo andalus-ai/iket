@@ -82,15 +82,27 @@ func initServerCmd(rootCmd *cobra.Command) {
 			selectedSystemdName := normalizeSystemdName(systemdName, selectedMode)
 			layout := newServerScaffoldLayout(rootDir, selectedSystemdName)
 
+			resolvedAdminPassword, err := resolveScaffoldAdminPassword(cmd, adminPassword)
+			if err != nil {
+				return err
+			}
+			databasePassword := ""
+			if selectedMode == "docker" && withEnv {
+				databasePassword, err = generateScaffoldSecret()
+				if err != nil {
+					return fmt.Errorf("generate database password: %w", err)
+				}
+			}
+
 			if err := prepareServerScaffold(layout, selectedMode, withEnv, withSystemd, forceOverwrite); err != nil {
 				return err
 			}
 
 			switch selectedMode {
 			case "docker":
-				return writeDockerScaffold(layout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID, withEnv, withSystemd)
+				return writeDockerScaffold(layout, imageName, resolvedAdminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID, withEnv, withSystemd)
 			case "host":
-				return writeHostScaffold(layout, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, withEnv, withSystemd)
+				return writeHostScaffold(layout, resolvedAdminPassword, httpPort, httpsPort, enrollmentPort, timezone, withEnv, withSystemd)
 			default:
 				return fmt.Errorf("unsupported server mode: %s", selectedMode)
 			}
@@ -136,7 +148,7 @@ func initServerCmd(rootCmd *cobra.Command) {
 	initCmd.Flags().StringVar(&mode, "mode", "docker", "Deployment mode: docker or host")
 	initCmd.Flags().StringVar(&outputDir, "output", ".", "Directory to write scaffold files")
 	initCmd.Flags().StringVar(&imageName, "image", "bhangun/iket:latest", "Prebuilt Iket image to deploy")
-	initCmd.Flags().StringVar(&adminPassword, "admin-password", "change-this-password", "Initial admin basic-auth password")
+	initCmd.Flags().StringVar(&adminPassword, "admin-password", "", "Initial admin basic-auth password (prefer IKET_ADMIN_PASSWORD)")
 	initCmd.Flags().StringVar(&httpPort, "http-port", "7100", "Published plain HTTP port")
 	initCmd.Flags().StringVar(&httpsPort, "https-port", "8443", "Published mTLS admin port")
 	initCmd.Flags().StringVar(&enrollmentPort, "enrollment-port", "9443", "Published enrollment TLS port")
