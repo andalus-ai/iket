@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/provider"
 )
@@ -11,7 +12,7 @@ import (
 // compileBackends converts route configuration into immutable runtime-neutral
 // descriptors. Multi-backend routes require explicit IDs and endpoints so
 // health state and selection state never depend on endpoint strings or order.
-func compileBackends(service provider.Service, route provider.RouterConfig, routeID string) ([]backendpool.Backend, error) {
+func compileBackends(service provider.Service, route config.RouterConfig, routeID string) ([]backendpool.Backend, error) {
 	if len(route.Backends) == 0 {
 		return nil, nil
 	}
@@ -38,7 +39,10 @@ func compileBackends(service provider.Service, route provider.RouterConfig, rout
 		}
 		seen[id] = struct{}{}
 		weight := configured.Weight
-		if weight <= 0 {
+		if weight < 0 {
+			return nil, fmt.Errorf("route %q backend %q weight must not be negative", routeID, id)
+		}
+		if weight == 0 {
 			weight = 1
 		}
 		compiled = append(compiled, backendpool.Backend{
