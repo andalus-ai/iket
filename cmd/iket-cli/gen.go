@@ -18,7 +18,7 @@ services:
     environment:
       - POSTGRES_DB=${IKET_DB_NAME:-iket}
       - POSTGRES_USER=${IKET_DB_USER:-iket}
-      - POSTGRES_PASSWORD=${IKET_DB_PASSWORD:-iket}
+      - POSTGRES_PASSWORD=${IKET_DB_PASSWORD:?Set IKET_DB_PASSWORD in .env or the environment}
     volumes:
       - %s:/var/lib/postgresql/data
     healthcheck:
@@ -42,7 +42,7 @@ services:
     environment:
       - TZ=${TZ:-%s}
       - IKET_CERTS_DIR=/app/certs
-      - IKET_POSTGRES_URL=postgres://${IKET_DB_USER:-iket}:${IKET_DB_PASSWORD:-iket}@postgres:5432/${IKET_DB_NAME:-iket}?sslmode=disable
+      - IKET_POSTGRES_URL=postgres://${IKET_DB_USER:-iket}:${IKET_DB_PASSWORD:?Set IKET_DB_PASSWORD in .env or the environment}@postgres:5432/${IKET_DB_NAME:-iket}?sslmode=disable
     command: ["--config", "/app/config/config.yaml", "--services", "/app/config/service.yaml"]
     volumes:
       - ./config:/app/config:ro
@@ -235,7 +235,18 @@ func generateBasicDockerScaffold(outputDir string, outputMode string) error {
 		return err
 	}
 	layout := newServerScaffoldLayout(rootDir, normalizeSystemdName("", "docker"))
-	bundle := buildBasicDockerBundle(layout)
+	adminPassword, err := resolveScaffoldAdminPassword("", false)
+	if err != nil {
+		return err
+	}
+	databasePassword, err := generateScaffoldSecret()
+	if err != nil {
+		return fmt.Errorf("generate database password: %w", err)
+	}
+	bundle, err := buildBasicDockerBundle(layout, adminPassword, databasePassword)
+	if err != nil {
+		return err
+	}
 	return emitScaffoldBundle(layout, bundle, normalizeOutputMode(outputMode), false)
 }
 
