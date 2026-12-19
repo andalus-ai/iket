@@ -269,7 +269,8 @@ Configuration activation audit listing supports `status`, `action`, `revision_id
 | GET | `/clients` | admin | List clients |
 | POST | `/clients` | admin | Add a client |
 | GET | `/clients/{key}` | admin | Get a client |
-| PATCH, PUT | `/clients/{key}` | admin | Update a client |
+| PATCH | `/clients/{key}` | admin | Update a client |
+| PUT | `/clients/{key}` | admin | Update a client (same handler as PATCH) |
 | DELETE | `/clients/{key}` | admin | Remove a client |
 | POST | `/clients/{key}/enable` | admin | Enable a client |
 | POST | `/clients/{key}/disable` | admin | Disable a client |
