@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bhangun/iket/pkg/config"
+	"github.com/bhangun/iket/pkg/logging"
 )
 
 func (api *ManagementAPI) reconcileProposalQueueDigestNotifications(now time.Time) {
@@ -180,4 +180,3 @@ func (api *ManagementAPI) autoNotifyProposalQueueDigestNotifications() {
 
 // Keep the policy type in this file's API explicit: reconciliation is driven
 // by the proposal queue notification policy, not by webhook configuration.
-var _ config.ProposalQueueNotificationPolicy
