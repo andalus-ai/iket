@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -159,16 +160,10 @@ func TestInstallCertBundleTightensExistingPrivateKeyPermissions(t *testing.T) {
 func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	targetDir := filepath.Join(home, ".iket", "certs", "contexts", "remote")
-	if err := os.MkdirAll(targetDir, 0755); err != nil {
-		t.Fatalf("create managed directory: %v", err)
-	}
-	keyPath := filepath.Join(targetDir, "client.key")
-	if err := os.WriteFile(keyPath, []byte("old-key"), 0644); err != nil {
-		t.Fatalf("write existing key: %v", err)
-	}
+	now := time.Now()
+	caPath, certPath, keyPath := makeTestCAAndClient(t, now, now.AddDate(0, 3, 0))
 
-	ctx, err := writeManagedContextCerts("remote", "ca", "cert", "private-key")
+	ctx, err := writeManagedContextCerts("remote", readTestPEM(t, caPath), readTestPEM(t, certPath), readTestPEM(t, keyPath))
 	if err != nil {
 		t.Fatalf("write managed context certs: %v", err)
 	}
