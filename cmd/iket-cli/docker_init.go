@@ -98,7 +98,7 @@ func initServerCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
-options := serverScaffoldOptions{
+			options := serverScaffoldOptions{
 				imageName: imageName,
 				adminPassword: resolvedAdminPassword,
 				databasePassword: databasePassword,
