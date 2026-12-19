@@ -82,7 +82,7 @@ func initServerCmd(rootCmd *cobra.Command) {
 			selectedSystemdName := normalizeSystemdName(systemdName, selectedMode)
 			layout := newServerScaffoldLayout(rootDir, selectedSystemdName)
 
-			resolvedAdminPassword, err := resolveScaffoldAdminPassword(cmd, adminPassword)
+			resolvedAdminPassword, err := resolveScaffoldAdminPassword(adminPassword, cmd.Flags().Changed("admin-password"))
 			if err != nil {
 				return err
 			}
