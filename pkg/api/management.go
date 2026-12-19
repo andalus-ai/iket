@@ -34,6 +34,8 @@ type ManagementAPI struct {
 	queueDigestNotifyMu      sync.Mutex
 	queueDigestSLABreachState map[string]proposalQueueSLABreachState
 	slaBreachEscalationState map[string]proposalQueueSLABreachEscalationState
+	lastProposalQueueDigestNotificationAt map[string]time.Time
+	lastProposalQueueDigestNotificationChecksum map[string]string
 	limitClassAlertIncidentState map[string]gatewayLimitClassAlertIncidentState
 	limitAlertIncidentState map[string]gatewayLimitAlertIncidentState
 	lastLimitClassSnoozeNotificationAt time.Time
@@ -57,6 +59,8 @@ func NewManagementAPI(gateway *runtime.Gateway, logger *logging.Logger, registry
 		clientLifecycleHooks:      []ClientLifecycleHook{noopClientLifecycleHook{}},
 		queueDigestSLABreachState: make(map[string]proposalQueueSLABreachState),
 		slaBreachEscalationState: make(map[string]proposalQueueSLABreachEscalationState),
+		lastProposalQueueDigestNotificationAt: make(map[string]time.Time),
+		lastProposalQueueDigestNotificationChecksum: make(map[string]string),
 		limitClassAlertIncidentState: make(map[string]gatewayLimitClassAlertIncidentState),
 		limitAlertIncidentState: make(map[string]gatewayLimitAlertIncidentState),
 		limitClassSnoozeStageState: make(map[string]gatewayLimitClassSnoozeStateSnapshot),
@@ -65,6 +69,7 @@ func NewManagementAPI(gateway *runtime.Gateway, logger *logging.Logger, registry
 
 	go api.broadcastStatusUpdates()
 	go api.broadcastMetricsUpdates()
+	go api.autoNotifyProposalQueueDigestNotifications()
 
 	return api
 }
