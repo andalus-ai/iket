@@ -1,6 +1,8 @@
 # 🛠️ Iket Command Reference
 
-The `iket` command is your remote control for the Iket API Gateway. It allows you to manage multiple environments, sync configurations, and modify services interactively. The gateway/server binary is `iket-server`.
+The `iket` command is the Cobra-based management CLI for the Iket API Gateway. It manages local contexts and certificates, remote gateway configuration, services, routes, plugins, clients, proposals, notifications, and operational diagnostics. The gateway/server binary is `iket-server`.
+
+This reference is checked against the command registrations under `cmd/iket-cli/`. Command availability can differ between released binaries; use `iket --help` and `iket <command> --help` on the installed version as the final authority.
 
 ---
 
@@ -26,6 +28,28 @@ Manage different environment profiles (Local, Docker, Staging, Production).
 | `iket context delete <name>` | Remove a context profile. |
 | `iket simulate <url-or-path>` | Simulate route matching and upstream path rewriting without calling the upstream service, using either the active context or `--config` / `--services` local files. |
 | `iket test <url-or-path>` | Alias for `iket simulate`. |
+
+---
+
+## 🖥️ Server lifecycle and deployment
+
+| Command | Description |
+|---------|-------------|
+| `iket server run` | Start the gateway using the selected config and service files; supports foreground or daemon mode. |
+| `iket server status` | Inspect daemon status using the configured PID/log paths. |
+| `iket server stop` | Stop a daemon started through the CLI lifecycle manager. |
+| `iket server logs` | Read or follow the local daemon log file. |
+| `iket server backups` | List local scaffold backups created by the server lifecycle tooling. |
+| `iket server restore --preview` | Preview a scaffold restore without changing files. |
+| `iket server restore --backup <file>` | Restore one selected scaffold backup. |
+| `iket server restore --latest --kind config|service|compose` | Restore the latest backup for one scaffold kind. |
+| `iket server restore --all --latest --preview` | Preview restoration of the complete scaffold set from one backup timestamp. |
+| `iket server init --mode docker|host` | Generate a Docker or host deployment scaffold. Supports `--output`, `--image`, `--admin-password`, port overrides, `--with-env`, `--with-systemd`, and `--force`. |
+| `iket server doctor --mode docker|host` | Inspect scaffold files and deployment readiness. Docker checks can be skipped with `--skip-docker`; optional `--context` or `--url` performs target verification. |
+| `iket gen --docker` | Run the interactive Docker deployment generator. Supports preset loading/saving, non-interactive `--yes`, `--set`, environment overrides, and warning controls. |
+| `iket gen preset --docker` | Create, inspect, or customize a Docker generator preset. Host generation is reserved and is not currently implemented by this command. |
+
+**Scaffold credential warning:** `server init` currently defaults `--admin-password` to `change-this-password`. The value is written directly into the generated `config/config.yaml`; it is not populated from the generated `.env` file. Never start a production deployment with this default. See [Production operations](README-PRODUCTION.md#bootstrap-credentials).
 
 ---
 
@@ -63,16 +87,15 @@ Manage backends and groups of routes.
 | Command | Description |
 |---------|-------------|
 | `iket service list` | List all services and their routes. |
-| `iket service create -i` | **Interactive Wizard** to build a service step-by-step. |
-| `iket service create <file>` | Create service from a YAML/JSON file. |
-| `iket service apply <file> --replace` | Replace the entire remote services set from a service definition file. |
-| `iket service apply <file> --merge` | Merge a service definition file into the current remote services set. |
-| `iket service propose <file> --replace` | Create a pending proposal for replacing the entire remote services set. Supports `--proposer`, `--env`, `--not-before`, `--canary-service`, `--canary-route`, and `--canary-header`. |
-| `iket service propose <file> --merge` | Create a pending proposal for merging a service definition file into the current remote services set. Supports `--proposer`, `--env`, `--not-before`, `--canary-service`, `--canary-route`, and `--canary-header`. |
-| `iket service diff <file> --replace` | Preview replacing the entire remote services set from a service definition file. |
-| `iket service diff <file> --merge` | Preview merging a service definition file into the current remote services set. |
-| `iket service set <name>` | Update attributes like `--host` or `--desc` for a specific service. |
-| `iket service delete <name>` | Remove a service and all its routes. |
+| `iket service apply <file> --replace` | Replace the complete remote service configuration from a YAML/JSON file. |
+| `iket service apply <file> --merge` | Merge the file into the current remote service configuration. |
+| `iket service propose <file> --replace` | Create a proposal for replacing the complete remote service configuration. |
+| `iket service propose <file> --merge` | Create a proposal for merging service definitions. Supports `--proposer`, `--env`, `--not-before`, canary selectors, percentage/step progression, health guards, and optional automatic reconciliation. |
+| `iket service diff <file> --replace` | Preview replacing the complete remote service configuration. |
+| `iket service diff <file> --merge` | Preview merging service definitions into the current remote state. |
+| `iket service delete <name>` | Remove a service and its routes. |
+
+There are no `service create` or `service set` subcommands in the current CLI registration. Use `service apply` or a proposal for service-definition changes.
 
 ---
 
@@ -81,12 +104,17 @@ Fine-grained control over individual API endpoints.
 
 | Command | Description |
 |---------|-------------|
-| `iket route list` | List all routes across all services. |
-| `iket route set <svc> <path> <method>` | Update a specific route (e.g., `--auth true`, `--enabled false`). |
-| `iket route diff-create <file>` | Preview creating a route from a YAML/JSON file. |
-| `iket route diff-update <id> <file>` | Preview updating a route from a YAML/JSON file. |
+| `iket route list` | List routes across all services. |
+| `iket route get <id>` | Read one route by ID. |
+| `iket route create <file>` | Create a route from a YAML/JSON file. |
+| `iket route diff-create <file>` | Preview route creation from a YAML/JSON file. |
+| `iket route update <id> <file>` | Update a route from a YAML/JSON file. |
+| `iket route diff-update <id> <file>` | Preview a route update. |
+| `iket route delete <id>` | Delete a route by ID. |
 | `iket route enable <id>` | Enable a route by ID. |
 | `iket route disable <id>` | Disable a route by ID. |
+
+There is no `route set` subcommand in the current CLI. Use `route update` with a structured file.
 
 ---
 
@@ -113,8 +141,12 @@ Monitor and control the gateway core.
 | `iket gateway notify-policy-alerts [--window 5m --min-count 3]` | Emit recent gateway policy alert digests and per-alert webhook events through configured notification targets. |
 | `iket gateway shadow-report` | Show aggregated live-vs-shadow comparison data grouped by service and route. |
 | `iket gateway shadow-evaluate` | Evaluate grouped shadow traffic against route-level shadow thresholds. |
-| `iket plugin list` | List all available and active plugins. |
-| `iket plugin diff-config <name> <file>` | Preview how a plugin config file would change the remote plugin configuration. |
+| `iket plugin list` | List available and active plugins. |
+| `iket plugin get <name>` | Read plugin details and configuration. |
+| `iket plugin status <name>` | Read plugin activation status. |
+| `iket plugin health <name>` | Read plugin health information. |
+| `iket plugin set-config <name> <file>` | Apply plugin configuration from a YAML/JSON file. |
+| `iket plugin diff-config <name> <file>` | Preview a plugin configuration change. |
 | `iket plugin enable <name>` | Enable a plugin globally. |
 | `iket plugin disable <name>` | Disable a plugin globally. |
 
@@ -182,6 +214,29 @@ Proposal approvals and rejections can also record reviewer metadata:
 
 ---
 
+## 💾 Remote backups
+
+| Command | Description |
+|---------|-------------|
+| `iket backup list` | List remote gateway backups. |
+| `iket backup create` | Create a remote gateway backup. |
+| `iket backup restore <id>` | Restore a remote gateway backup. |
+
+These remote backup commands are distinct from `iket server backups` and `iket server restore`, which manage local deployment-scaffold files.
+
+---
+
+## 🔔 Notification delivery operations
+
+| Command | Description |
+|---------|-------------|
+| `iket notification deliveries` | List notification delivery attempts. Supports filters such as `--event`, `--proposal`, `--webhook`, and `--success`. |
+| `iket notification show <id>` | Inspect one delivery attempt. |
+| `iket notification replay <id>` | Replay one delivery. |
+| `iket notification replay-failed` | Replay failed deliveries, with optional event/proposal/webhook filters and `--limit`. |
+
+---
+
 ## 📜 Logs
 Read remote gateway logs.
 
@@ -198,20 +253,30 @@ Manage client applications and their access permissions dynamically.
 
 | Command | Description |
 |---------|-------------|
-| `iket client list` | List all registered client apps. |
-| `iket client add <id>` | Register a new client (requires `--key`, supports `--group`, `--scopes`, `--name`). |
-| `iket client delete <key>` | Remove a client app by its API key. |
+| `iket client list` | List registered client applications. |
+| `iket client get <key-or-fingerprint>` | Read one client using its API key or fingerprint. |
+| `iket client add <id>` | Register a client. Iket generates an API key by default; `--key` is optional for bring-your-own-key. Supports `--name`, `--group`, `--scopes`, and `--tags`. |
+| `iket client update <key-or-fingerprint>` | Update supplied client metadata fields (`--name`, `--group`, `--scopes`, `--tags`). |
+| `iket client rotate <key-or-fingerprint>` | Rotate the API key; Iket generates the replacement by default or accepts `--key`. |
+| `iket client enable <key-or-fingerprint>` | Enable a client. |
+| `iket client disable <key-or-fingerprint>` | Disable a client. |
+| `iket client delete <key-or-fingerprint>` | Delete a client. |
 
 ---
 
 ## 🔐 Security & Safety
 
 ### Strict Mode
-Enabled per context to prevent accidental changes in Production.
-- **Trigger**: Any command that modifies state (create, set, delete, push, etc.).
-- **Action**: Prompts for a manual `y/N` confirmation.
-- **Revision metadata**: In strict contexts, mutating commands require `--label`, and high-impact commands like `--replace`, `delete`, `disable`, and `restore` also require both `--note` and `--change-ref` unless you use `--force`.
-- **Bypass**: Use the global `--force` or `-f` flag for automation.
+
+Strict mode is enabled per saved CLI context with `iket context add <name> --strict`. It is enforced by the CLI's dangerous-command classifier; read-only commands on its safe list do not prompt.
+
+- **Confirmation:** Commands not on the safe list prompt for a manual `y/N` confirmation.
+- **Revision label:** Strict-mode mutations generally require `--label`.
+- **High-impact metadata:** The current classifier additionally requires `--note` and `--change-ref` for selected destructive operations (including selected deletes, disables, client credential/metadata changes, backup/revision restore) and replacement operations such as `config apply --replace`, `service apply --replace`, replacement proposals, and `push --strategy replace`.
+- **Preview:** `--dry-run` is a global flag consumed by supported mutation commands. It suppresses revision-metadata requirements for those previewed operations; it does not make an unsupported command previewable.
+- **Automation override:** Global `--force` / `-f` bypasses strict-mode confirmation and its metadata gate.
+
+The exact safe and high-impact command sets are implementation-defined in `cmd/iket-cli/strict_mode.go`; keep this section synchronized when that classifier changes.
 
 ### mTLS Management
 | Command | Description |
@@ -219,16 +284,27 @@ Enabled per context to prevent accidental changes in Production.
 | `iket cert status` | Check status of local certificates. |
 | `iket cert gen` | Generate a new mTLS certificate chain (CA, Server, Client). |
 | `iket cert regenerate-server` | Regenerate `server.crt` and `server.key` from the local CA using SANs from `--config` or explicit `--server-hostname` / `--server-name` / `--server-ip` flags. |
-| `iket cert import` | Import `ca.crt`, `client.crt`, and `client.key` into a managed CLI context. The `--cert-dir` path must point at the source bundle you want to import, such as the server's copied Docker `certs/` directory, not just any existing `~/.iket/certs` folder. Hostname/SAN mismatch errors now include a hint to update `security.tls.serverNames` / `serverIPs`. |
+| `iket cert import` | Import `ca.crt`, `client.crt`, and `client.key` into a managed CLI context. The `--cert-dir` path must point at the source bundle you want to import, such as the server's copied Docker `certs/` directory, not just any existing `~/.iket/certs` folder. |
+| `iket cert list-remote` | List certificates stored by the remote gateway. |
+| `iket cert upload <file>` | Upload certificate metadata or payload from a structured file. |
+| `iket cert delete-remote <id>` | Delete a certificate from the remote gateway. |
 
 `iket-cli` still works as a compatibility alias, but `iket` is now the primary client command. `iket-server` is the gateway binary.
 
 ---
 
 ## 💡 Global Flags
-Applied to any command:
-- `-f, --force`: Bypass Strict Mode confirmations.
-- `--help`: View detailed help for any subcommand.
+
+The root command registers these persistent flags:
+
+- `-f, --force`: Force execution without strict-mode confirmation.
+- `--dry-run`: Request a simulation for commands that implement dry-run behavior.
+- `--label <value>`: Attach a label to a recorded configuration revision.
+- `--note <value>`: Attach a note to a recorded configuration revision.
+- `--change-ref <value>`: Attach an external change/ticket reference to a recorded configuration revision.
+- `-h, --help`: Show help for the root command or a subcommand.
+
+Persistent flags are accepted by descendant commands, but a flag only has an effect when the selected command implements the corresponding behavior.
 
 
 ## Management security
