@@ -168,7 +168,7 @@ security:
 
 storage:
   mode: "postgres"
-  postgres_url: "${IKET_POSTGRES_URL:?Set IKET_POSTGRES_URL in the environment}"
+  postgres_url: "${IKET_POSTGRES_URL}"
   mirror_files: true
 
 plugins: {}
@@ -341,7 +341,7 @@ security:
 
 storage:
   mode: "postgres"
-  postgres_url: "${IKET_POSTGRES_URL:?Set IKET_POSTGRES_URL in the environment}"
+  postgres_url: "${IKET_POSTGRES_URL}"
   mirror_files: true
 
 plugins: {}
