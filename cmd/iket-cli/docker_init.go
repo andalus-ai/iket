@@ -98,11 +98,25 @@ func initServerCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
+options := serverScaffoldOptions{
+				imageName: imageName,
+				adminPassword: resolvedAdminPassword,
+				databasePassword: databasePassword,
+				httpPort: httpPort,
+				httpsPort: httpsPort,
+				enrollmentPort: enrollmentPort,
+				timezone: timezone,
+				currentUID: currentUID,
+				currentGID: currentGID,
+				withEnv: withEnv,
+				withSystemd: withSystemd,
+			}
+
 			switch selectedMode {
 			case "docker":
-				return writeDockerScaffold(layout, imageName, resolvedAdminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID, withEnv, withSystemd)
+				return writeDockerScaffold(layout, options)
 			case "host":
-				return writeHostScaffold(layout, resolvedAdminPassword, httpPort, httpsPort, enrollmentPort, timezone, withEnv, withSystemd)
+				return writeHostScaffold(layout, options)
 			default:
 				return fmt.Errorf("unsupported server mode: %s", selectedMode)
 			}
