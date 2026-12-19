@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
+	"github.com/bhangun/iket/pkg/core/provider"
 )
 
 func TestCompileBackendsPreservesStableIDsAndWeights(t *testing.T) {
@@ -62,5 +63,39 @@ func TestCompileBackendsRejectsDuplicateIDsAndMissingEndpoints(t *testing.T) {
 				t.Fatal("expected invalid backend configuration to be rejected")
 			}
 		})
+	}
+}
+
+func TestRouteValidatorAllowsServiceWithoutHostWhenRoutesDefineBackends(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{{
+			Services: []config.Service{{
+				Name: "catalog",
+				Routes: []config.RouterConfig{{
+					Path: "/items",
+					Methods: []string{"GET"},
+					Backends: []config.Backend{{ID: "catalog-a", Host: "http://a.internal"}},
+				}},
+			}},
+		}},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err != nil {
+		t.Fatalf("route with explicit backend host should validate: %v", err)
+	}
+}
+
+func TestRouteValidatorStillRequiresUpstreamForRoutesWithoutBackends(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{{
+			Services: []config.Service{{
+				Name: "catalog",
+				Routes: []config.RouterConfig{{Path: "/items", Methods: []string{"GET"}}},
+			}},
+		}},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err == nil {
+		t.Fatal("expected missing service host or route backends to fail validation")
 	}
 }
