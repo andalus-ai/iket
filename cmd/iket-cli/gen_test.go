@@ -381,7 +381,10 @@ func TestBuildBasicDockerBundleIncludesExpectedFiles(t *testing.T) {
 	rootDir := filepath.Join(t.TempDir(), "iket-docker")
 	layout := newServerScaffoldLayout(rootDir, "iket-docker.service")
 
-	bundle := buildBasicDockerBundle(layout)
+	bundle, err := buildBasicDockerBundle(layout, "a-strong-admin-password-123", "random-database-password")
+	if err != nil {
+		t.Fatalf("buildBasicDockerBundle returned error: %v", err)
+	}
 	if bundle.RootDir != rootDir {
 		t.Fatalf("expected bundle root %q, got %q", rootDir, bundle.RootDir)
 	}
