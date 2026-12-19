@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/provider"
 	"github.com/bhangun/iket/pkg/logging"
 	"github.com/bhangun/iket/pkg/plugin"
@@ -29,6 +30,7 @@ type CompiledRoute struct {
 	Path     string
 	Methods  []string
 	Upstream string
+	Backends []backendpool.Backend
 
 	// Compiled, immutable pipeline
 	Pipeline engine.CompiledPipeline
@@ -212,11 +214,17 @@ func (c *Compiler) compileRoute(service provider.Service, route provider.RouterC
 		routeID = fmt.Sprintf("%s:%s", service.Name, route.Path)
 	}
 
+	backends, err := compileBackends(service, route, routeID)
+	if err != nil {
+		return nil, err
+	}
+
 	return &CompiledRoute{
 		ID:       routeID,
 		Path:     route.Path,
 		Methods:  c.getMethods(route),
 		Upstream: service.Host,
+		Backends: backends,
 		Pipeline: pipeline,
 		Metadata: map[string]interface{}{
 			"service": service.Name,
