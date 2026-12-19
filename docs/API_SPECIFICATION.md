@@ -4,9 +4,9 @@ This document defines the REST API for the Iket API Gateway management console.
 
 ## Base URL
 ```
-https://localhost:8080/api/v1
+https://localhost:8443/api/v1
 ```
-*Note: HTTPS is required when mTLS is enabled.*
+*Management API access requires HTTPS with verified mutual TLS and Basic Auth.*
 
 ## Authentication and authorization
 
