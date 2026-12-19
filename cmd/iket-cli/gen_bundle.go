@@ -19,7 +19,7 @@ func buildBasicDockerBundle(layout serverScaffoldLayout, adminPassword, database
 			layout.composePath:  fmt.Sprintf(prebuiltDockerComposeTemplate, "bhangun/iket:latest", "7100", "8443", "9443", "UTC"),
 			layout.configPath:   fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword),
 			layout.servicesPath: serviceConfigTemplate,
-			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), databasePassword, "7100", "8443", "9443", "UTC"),
+			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), "7100", "8443", "9443", "UTC", databasePassword),
 		},
 	}, nil
 }
