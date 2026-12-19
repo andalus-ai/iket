@@ -24,8 +24,8 @@ func TestCompileBackendsPreservesStableIDsAndWeights(t *testing.T) {
 }
 
 func TestCompileBackendsUsesLegacySingleBackendFallback(t *testing.T) {
-	service := provider.Service{Name: "catalog", Host: "http://catalog.internal"}
-	route := provider.RouterConfig{Backends: []provider.Backend{{Weight: 0}}}
+	service := config.Service{Name: "catalog", Host: "http://catalog.internal"}
+	route := config.RouterConfig{Backends: []config.Backend{{Weight: 0}}}
 	got, err := compileBackends(service, route, "catalog:/items")
 	if err != nil { t.Fatal(err) }
 	if len(got) != 1 || got[0].ID != "catalog:/items:backend:0" || got[0].Endpoint != service.Host || got[0].Weight != 1 {
@@ -34,8 +34,8 @@ func TestCompileBackendsUsesLegacySingleBackendFallback(t *testing.T) {
 }
 
 func TestCompileBackendsRejectsUnstableMultiBackendConfiguration(t *testing.T) {
-	service := provider.Service{Name: "catalog"}
-	route := provider.RouterConfig{Backends: []provider.Backend{
+	service := config.Service{Name: "catalog"}
+	route := config.RouterConfig{Backends: []config.Backend{
 		{Host: "http://a.internal"},
 		{ID: "catalog-b", Host: "http://b.internal"},
 	}}
@@ -47,18 +47,18 @@ func TestCompileBackendsRejectsUnstableMultiBackendConfiguration(t *testing.T) {
 func TestCompileBackendsRejectsDuplicateIDsAndMissingEndpoints(t *testing.T) {
 	tests := []struct {
 		name string
-		route provider.RouterConfig
+		route config.RouterConfig
 	}{
-		{name: "duplicate IDs", route: provider.RouterConfig{Backends: []provider.Backend{
+		{name: "duplicate IDs", route: config.RouterConfig{Backends: []config.Backend{
 			{ID: "same", Host: "http://a.internal"}, {ID: "same", Host: "http://b.internal"},
 		}}},
-		{name: "missing endpoint", route: provider.RouterConfig{Backends: []provider.Backend{
+		{name: "missing endpoint", route: config.RouterConfig{Backends: []config.Backend{
 			{ID: "backend-a"},
 		}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := compileBackends(provider.Service{}, tt.route, "route"); err == nil {
+			if _, err := compileBackends(config.Service{}, tt.route, "route"); err == nil {
 				t.Fatal("expected invalid backend configuration to be rejected")
 			}
 		})
