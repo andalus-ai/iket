@@ -407,6 +407,15 @@ func TestBuildBasicDockerBundleIncludesExpectedFiles(t *testing.T) {
 	if bundleHasPath(bundle, layout.systemdPath) {
 		t.Fatalf("did not expect basic bundle to include a systemd unit")
 	}
+	if strings.Contains(bundle.Files[layout.configPath], "change-this-password") {
+		t.Fatal("basic bundle must not contain the insecure default admin password")
+	}
+	if !strings.Contains(bundle.Files[layout.envPath], "IKET_DB_PASSWORD=random-database-password") {
+		t.Fatal("basic bundle must include the generated database credential")
+	}
+	if strings.Contains(bundle.Files[layout.composePath], ":-iket") {
+		t.Fatal("basic bundle Compose file must not contain a predictable database password fallback")
+	}
 }
 
 func TestFormatAdvancedDockerSummaryIncludesKeySelections(t *testing.T) {
@@ -1236,6 +1245,19 @@ func TestFinalizeAdvancedDockerGenerationRejectsUnsupportedPrintedWarningSummary
 	)
 	if err == nil || !strings.Contains(err.Error(), "unsupported warning report format") {
 		t.Fatalf("expected unsupported printed warning summary format error, got %v", err)
+	}
+}
+
+func TestValidateDockerWizardAnswersRequiresStrongAdminPasswordWhenBasicAuthEnabled(t *testing.T) {
+	answers := newDefaultDockerWizardAnswers()
+	answers.EnableBasicAuth = true
+	answers.AdminPassword = "short"
+	if err := validateDockerWizardAnswers(answers); err == nil || !strings.Contains(err.Error(), "at least 16 bytes") {
+		t.Fatalf("expected strong bootstrap password validation error, got %v", err)
+	}
+	answers.AdminPassword = "a-strong-admin-password-123"
+	if err := validateDockerWizardAnswers(answers); err != nil {
+		t.Fatalf("expected strong bootstrap password to pass validation, got %v", err)
 	}
 }
 
