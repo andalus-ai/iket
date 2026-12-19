@@ -663,12 +663,12 @@ func (g *Gateway) shutdownHTTPServer(parent context.Context) error {
 	if g.admission != nil {
 		g.admission.BeginDrain()
 	}
-	if g.server == nil {
-		if g.registry != nil {
-			return g.registry.CloseAll()
-		}
-		return nil
-}
+	g.serverMu.RLock()
+	server := g.server
+	g.serverMu.RUnlock()
+	if server == nil {
+		return g.closePlugins()
+	}
 	if parent == nil || parent.Err() != nil {
 		parent = context.Background()
 	}
