@@ -176,21 +176,3 @@ func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testin
 		}
 	}
 }
-func TestWriteManagedContextCertsTightensExistingPrivateKeyPermissions(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	now := time.Now()
-	caPath, certPath, keyPath := makeTestCAAndClient(t, now, now.AddDate(0, 3, 0))
-
-	ctx, err := writeManagedContextCerts("remote", readTestPEM(t, caPath), readTestPEM(t, certPath), readTestPEM(t, keyPath))
-	if err != nil {
-		t.Fatalf("write managed context certs: %v", err)
-	}
-	info, err := os.Stat(ctx.KeyFile)
-	if err != nil {
-		t.Fatalf("stat installed key: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0600 {
-		t.Fatalf("expected installed private key mode 0600, got %04o", got)
-	}
-}
