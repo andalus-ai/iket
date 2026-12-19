@@ -19,7 +19,7 @@ func buildBasicDockerBundle(layout serverScaffoldLayout, adminPassword, database
 			layout.composePath:  fmt.Sprintf(prebuiltDockerComposeTemplate, "bhangun/iket:latest", "7100", "8443", "9443", "UTC"),
 			layout.configPath:   fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword),
 			layout.servicesPath: serviceConfigTemplate,
-			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), "7100", "8443", "9443", "UTC", databasePassword),
+			layout.envPath:      fmt.Sprintf(prebuiltEnvTemplate, "bhangun/iket:latest", fmt.Sprintf("%d", os.Getuid()), fmt.Sprintf("%d", os.Getgid()), "7100", "8443", "9443", databasePassword, "UTC"),
 		},
 	}, nil
 }
@@ -41,7 +41,7 @@ func buildAdvancedDockerBundle(layout serverScaffoldLayout, answers dockerWizard
 			return generatedScaffoldBundle{}, fmt.Errorf("generate database password: %w", err)
 		}
 	}
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, answers.Timezone, databasePassword)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, databasePassword, answers.Timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	files := map[string]string{
