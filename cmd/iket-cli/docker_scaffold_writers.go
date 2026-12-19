@@ -9,7 +9,11 @@ import (
 
 func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
 	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
-	configContent := fmt.Sprintf(prebuiltConfigTemplate, adminPassword)
+	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
+	if err != nil {
+		return fmt.Errorf("encode admin password for YAML: %w", err)
+	}
+	configContent := fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword)
 	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, databasePassword, httpPort, httpsPort, enrollmentPort, timezone)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
@@ -64,6 +68,10 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 }
 
 func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, httpsPort, enrollmentPort, timezone string, withEnv, withSystemd bool) error {
+	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
+	if err != nil {
+		return fmt.Errorf("encode admin password for YAML: %w", err)
+	}
 	configContent := fmt.Sprintf(
 		hostConfigTemplate,
 		httpPort,
@@ -73,7 +81,7 @@ func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, htt
 		filepath.Join(layout.certsDir, "server.crt"),
 		filepath.Join(layout.certsDir, "server.key"),
 		filepath.Join(layout.certsDir, "ca.crt"),
-		adminPassword,
+		quotedAdminPassword,
 	)
 	envContent := fmt.Sprintf(hostEnvTemplate, layout.configPath, layout.servicesPath, httpPort, httpsPort, enrollmentPort, timezone)
 	systemdContent := fmt.Sprintf(hostSystemdTemplate, layout.rootDir, layout.envPath, "/usr/local/bin/iket-server", layout.configPath, layout.servicesPath)
