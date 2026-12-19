@@ -41,7 +41,7 @@ func buildAdvancedDockerBundle(layout serverScaffoldLayout, answers dockerWizard
 			return generatedScaffoldBundle{}, fmt.Errorf("generate database password: %w", err)
 		}
 	}
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, databasePassword, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, answers.Timezone)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, answers.ImageName, answers.UID, answers.GID, answers.HTTPPort, answers.HTTPSPort, answers.EnrollmentPort, answers.Timezone, databasePassword)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	files := map[string]string{
