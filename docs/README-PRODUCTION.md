@@ -59,18 +59,27 @@ Management route authorization is declared per HTTP method and route template. A
 
 ## Bootstrap secrets
 
-Generated configuration intentionally references environment variables instead of embedding usable default credentials. Supply strong, unique values through the process environment or a protected secret file before starting the service. Use a secret manager in production.
+Do not assume that every generated scaffold reads its credentials from `.env`. The current `iket server init` implementation writes the admin Basic Auth password directly into `config/config.yaml`:
 
-At minimum, review the variables required by the generated deployment scaffold, including:
+- The `--admin-password` flag defaults to the insecure literal `change-this-password`.
+- The selected value is interpolated into the generated YAML; the generated `.env` template does not populate `IKET_ADMIN_PASSWORD`.
+- Newly created scaffold configuration files are written with mode `0644`; restrict access before starting the gateway.
 
-- `IKET_ADMIN_PASSWORD`
-- `IKET_CLIENT_SECRET`
-- `IKET_API_KEY`
-- `IKET_JWT_SECRET` when HS* JWT validation is enabled
+**Required before first production start:**
 
-Do not commit `.env` files, bake secrets into container images, pass secrets as command-line arguments, or paste them into tickets and logs. Restrict secret-file permissions. Iket's configuration-printing command redacts secret fields; normal startup does not print the generated configuration.
+1. Generate the scaffold, but do not start Iket yet.
+2. Replace the default admin password with a strong, unique secret in `config/config.yaml`, or supply a protected value with `--admin-password` when generating the scaffold.
+3. Restrict the configuration file and containing directory (for example, `chmod 600 config/config.yaml` and limit directory access to the service account).
+4. Keep the secret out of source control, container images, shell history, process listings, tickets, and logs. If passing it as a command-line argument, account for shell-history and process-argument exposure.
+5. Rotate any credentials that may have been exposed during bootstrap.
 
-See [Secure bootstrap credentials](security/secure-bootstrap.md) for the exact bootstrap contract.
+The generated `.env` file currently carries deployment overrides and runtime hints such as ports, UID/GID, timezone, and database connection settings; it is not a general secret manager. For manually maintained configuration, use environment references only for fields that the current configuration loader expands, and verify the resulting effective configuration before deployment.
+
+Do not assume `IKET_CLIENT_SECRET` or `IKET_API_KEY` is required by every scaffold. Configure credentials for the authentication features actually enabled; if HS* JWT validation is enabled, protect the configured JWT signing secret separately.
+
+**Implementation hardening follow-up:** the CLI's insecure default admin password and permissive generated file mode should be changed in code (prefer requiring an explicit password or generating a one-time secret, and creating sensitive config files with restrictive permissions). This documentation records the current behavior; it does not claim that the implementation issue is fixed.
+
+See [Secure bootstrap credentials](security/secure-bootstrap.md) for the management API's fail-closed startup behavior.
 
 ## Certificate lifecycle and enrollment
 

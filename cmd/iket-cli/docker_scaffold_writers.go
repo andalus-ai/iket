@@ -1,0 +1,124 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
+	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
+	configContent := fmt.Sprintf(prebuiltConfigTemplate, adminPassword)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, timezone)
+	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
+
+	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
+		return err
+	}
+	if withEnv {
+		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+			return err
+		}
+	}
+	if withSystemd {
+		if err := os.WriteFile(layout.systemdPath, []byte(systemdContent), 0644); err != nil {
+			return err
+		}
+	}
+
+	fmt.Printf("Generated Docker server scaffold in %s\n", layout.rootDir)
+	fmt.Printf("  - %s\n", layout.composePath)
+	fmt.Printf("  - %s\n", layout.configPath)
+	fmt.Printf("  - %s\n", layout.servicesPath)
+	if withEnv {
+		fmt.Printf("  - %s\n", layout.envPath)
+	}
+	if withSystemd {
+		fmt.Printf("  - %s\n", layout.systemdPath)
+	}
+	fmt.Printf("  - %s\n", layout.certsDir)
+	fmt.Printf("  - %s\n", layout.logsDir)
+	fmt.Println()
+	fmt.Println("Next steps:")
+	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
+	if withEnv {
+		fmt.Printf("  3. Adjust %s if you want different ports, image tags, database credentials, or UID/GID mapping.\n", layout.envPath)
+	}
+	fmt.Printf("  4. Start Iket with: cd %s && docker compose up -d\n", layout.rootDir)
+	fmt.Printf("  5. Docker also starts an internal PostgreSQL service for Iket on the compose network only, so no host PostgreSQL port is used by default.\n")
+	fmt.Printf("  6. Wait for first boot to auto-generate TLS assets in %s (ca.crt, ca.key, server.crt, server.key).\n", layout.certsDir)
+	if withSystemd {
+		fmt.Printf("  7. Install the service with: sudo cp %s /etc/systemd/system/%s && sudo systemctl daemon-reload && sudo systemctl enable --now %s\n", layout.systemdPath, filepath.Base(layout.systemdPath), strings.TrimSuffix(filepath.Base(layout.systemdPath), ".service"))
+	}
+	fmt.Printf("  8. On the trusted server host, bootstrap the first local admin context with: iket setup docker --cert-dir %s --url https://<server>:8443\n", layout.certsDir)
+	fmt.Printf("  9. Use enrollment tokens later for additional remote admins: iket enroll create-token --name <admin-name> --out ./enroll.json\n")
+	return nil
+}
+
+func writeHostScaffold(layout serverScaffoldLayout, adminPassword, httpPort, httpsPort, enrollmentPort, timezone string, withEnv, withSystemd bool) error {
+	configContent := fmt.Sprintf(
+		hostConfigTemplate,
+		httpPort,
+		httpsPort,
+		httpsPort,
+		enrollmentPort,
+		filepath.Join(layout.certsDir, "server.crt"),
+		filepath.Join(layout.certsDir, "server.key"),
+		filepath.Join(layout.certsDir, "ca.crt"),
+		adminPassword,
+	)
+	envContent := fmt.Sprintf(hostEnvTemplate, layout.configPath, layout.servicesPath, httpPort, httpsPort, enrollmentPort, timezone)
+	systemdContent := fmt.Sprintf(hostSystemdTemplate, layout.rootDir, layout.envPath, "/usr/local/bin/iket-server", layout.configPath, layout.servicesPath)
+
+	if err := os.WriteFile(layout.configPath, []byte(configContent), 0644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
+		return err
+	}
+	if withEnv {
+		if err := os.WriteFile(layout.envPath, []byte(envContent), 0644); err != nil {
+			return err
+		}
+	}
+	if withSystemd {
+		if err := os.WriteFile(layout.systemdPath, []byte(systemdContent), 0644); err != nil {
+			return err
+		}
+	}
+
+	fmt.Printf("Generated host server scaffold in %s\n", layout.rootDir)
+	fmt.Printf("  - %s\n", layout.configPath)
+	fmt.Printf("  - %s\n", layout.servicesPath)
+	if withEnv {
+		fmt.Printf("  - %s\n", layout.envPath)
+	}
+	if withSystemd {
+		fmt.Printf("  - %s\n", layout.systemdPath)
+	}
+	fmt.Printf("  - %s\n", layout.certsDir)
+	fmt.Printf("  - %s\n", layout.logsDir)
+	fmt.Println()
+	fmt.Println("Next steps:")
+	fmt.Printf("  1. Review %s and change the admin password.\n", layout.configPath)
+	fmt.Printf("  2. Review %s and replace the example upstream/service routes.\n", layout.servicesPath)
+	if withEnv {
+		fmt.Printf("  3. Adjust %s if you want different ports or PostgreSQL connection settings.\n", layout.envPath)
+	}
+	fmt.Printf("  4. Start Iket with: iket-server --config %s --services %s\n", layout.configPath, layout.servicesPath)
+	fmt.Printf("  5. Wait for first boot to auto-generate TLS assets in %s (ca.crt, ca.key, server.crt, server.key).\n", layout.certsDir)
+	if withSystemd {
+		fmt.Printf("  6. Install the service with: sudo cp %s /etc/systemd/system/%s && sudo systemctl daemon-reload && sudo systemctl enable --now %s\n", layout.systemdPath, filepath.Base(layout.systemdPath), strings.TrimSuffix(filepath.Base(layout.systemdPath), ".service"))
+	}
+	fmt.Printf("  7. On the trusted server host, bootstrap the first local admin context with: iket setup docker --cert-dir %s --url https://<server>:8443\n", layout.certsDir)
+	fmt.Printf("  8. Bootstrap remote admin machines later with enrollment: iket enroll create-token --name <admin-name> --out ./enroll.json\n")
+	return nil
+}

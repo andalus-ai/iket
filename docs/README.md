@@ -7,14 +7,14 @@ This directory contains the source documentation maintained alongside the Iket i
 - [Installation](INSTALL.md) — host and Docker setup, generated deployment scaffolds, and initial configuration.
 - [Production operations](README-PRODUCTION.md) — security posture, remote administration, recovery, observability, and readiness checks.
 - [CLI commands](CLI_COMMANDS.md) — command families and operational syntax.
-- [Management API specification](API_SPECIFICATION.md) — REST endpoints and request contracts.
-- [Management API integration](MANAGEMENT_API_INTEGRATION.md) — integrating external management clients.
+- [Management API specification](API_SPECIFICATION.md) — registered REST route inventory, minimum RBAC roles, transport security, and representative request contracts.
+- [Management API integration](MANAGEMENT_API_INTEGRATION.md) — secure integration patterns for external clients and dashboards.
 - [API key management](API_KEY_MANAGEMENT.md) — API-key lifecycle and usage.
 - [Configuration storage](CONFIG_STORAGE.md) — storage modes and persistence behavior.
 
 ## Security
 
-- [Secure bootstrap](security/secure-bootstrap.md) — environment-provided credentials and fail-closed management startup.
+- [Secure bootstrap](security/secure-bootstrap.md) — management credential requirements and fail-closed startup; see the production guide for the current CLI scaffold password/file-permission caveat.
 - [Management RBAC](security/management-rbac.md) — viewer, operator, and admin roles.
 - [Management route permissions](security/management-route-permissions.md) — explicit method/route policy declarations and startup validation.
 - [Certificate enrollment hardening](security/enrollment-hardening.md) — one-time enrollment tokens, storage, and multi-replica constraints.
