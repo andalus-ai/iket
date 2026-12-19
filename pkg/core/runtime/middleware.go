@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bhangun/iket/pkg/core/compiler"
+	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
@@ -66,6 +67,11 @@ func (m *HTTPMiddleware) HandleRequest(w http.ResponseWriter, r *http.Request, r
 	// Publish the upstream as a narrow execution-state contract. The proxy
 	// plugin must not depend on compiler route types or their package graph.
 	execCtx.SetState("upstream_url", route.Upstream)
+	if len(route.Backends) > 0 {
+		// Keep the execution contract narrow: plugins receive backendpool descriptors,
+		// not compiler or configuration package types.
+		execCtx.SetState("upstream_backends", append([]backendpool.Backend(nil), route.Backends...))
+	}
 	if service, ok := route.Metadata["service"].(string); ok {
 		execCtx.SetState("service_name", service)
 	}
