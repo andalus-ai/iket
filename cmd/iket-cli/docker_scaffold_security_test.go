@@ -15,6 +15,9 @@ func TestResolveScaffoldAdminPasswordRequiresStrongSecret(t *testing.T) {
 	if _, err := resolveScaffoldAdminPassword("short", true); err == nil {
 		t.Fatal("expected short password to be rejected")
 	}
+	if _, err := resolveScaffoldAdminPassword("change-this-password", true); err == nil {
+		t.Fatal("expected the legacy insecure default to be rejected")
+	}
 	if _, err := resolveScaffoldAdminPassword("123456789012345\n", true); err == nil {
 		t.Fatal("expected control characters to be rejected")
 	}
