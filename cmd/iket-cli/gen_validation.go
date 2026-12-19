@@ -7,6 +7,11 @@ import (
 )
 
 func validateDockerWizardAnswers(answers dockerWizardAnswers) error {
+	if answers.EnableBasicAuth {
+		if _, err := resolveScaffoldAdminPassword(answers.AdminPassword, true); err != nil {
+			return fmt.Errorf("generator validation: %w", err)
+		}
+	}
 	if strings.TrimSpace(answers.ImageName) == "" {
 		return fmt.Errorf("generator validation: image name is required")
 	}
