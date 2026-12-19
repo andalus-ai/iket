@@ -8,8 +8,47 @@ https://localhost:8080/api/v1
 ```
 *Note: HTTPS is required when mTLS is enabled.*
 
-## Authentication
-All endpoints are secured by a two-layer authentication mechanism:
+## Authentication and authorization
+
+The management API is protected by two independent authentication layers:
+
+1. **Transport authentication (mTLS):** the client must present a valid X.509 certificate verified against the configured client CA.
+2. **Application authentication (Basic Auth):** the request must include a configured management username and password.
+
+```http
+Authorization: Basic <base64(username:password)>
+```
+
+Management requests require verified mTLS and Basic Auth together. Basic Auth credentials must never be sent over plaintext HTTP. If management Basic Auth is disabled, has no usable account, or the configured password is missing/empty, management access fails closed with HTTP 503. Invalid credentials return HTTP 401; a missing/invalid client certificate or denied authorization returns HTTP 403.
+
+### Management roles
+
+Configure a role for each Basic Auth username using `security.basicAuthRoles`:
+
+```yaml
+security:
+  enableBasicAuth: true
+  basicAuthUsers:
+    read-operator: "${IKET_READ_PASSWORD}"
+    deploy-operator: "${IKET_OPERATOR_PASSWORD}"
+    platform-admin: "${IKET_ADMIN_PASSWORD}"
+  basicAuthRoles:
+    read-operator: viewer
+    deploy-operator: operator
+    platform-admin: admin
+```
+
+- `viewer`: read-only management operations.
+- `operator`: viewer permissions plus permitted operational mutations.
+- `admin`: all management permissions, including sensitive configuration, plugin lifecycle, certificates, enrollment, backups, and restore.
+
+When a role map is configured, missing or unknown assignments are denied. For backward compatibility, an installation with no role map retains historical authenticated-admin behavior; explicitly assign least-privilege roles in production. Every management route must have an explicit method-and-route permission declaration. Undeclared routes are denied, and extension routes must use the permission-aware registration helper.
+
+Authorization is applied to management REST, SSE, and WebSocket routes through the shared middleware. See [Management RBAC](security/management-rbac.md) and [Management route permissions](security/management-route-permissions.md).
+
+> **Scope note:** This file contains endpoint examples for orientation. Treat the implementation's registered routes and response models as authoritative; do not infer that every illustrative legacy example, pagination parameter, or rate-limit value is implemented. For supported route permissions and operational security behavior, use the linked security contracts.
+
+
 
 ### 1. Transport Layer (mTLS)
 The client must provide a valid X.509 certificate signed by the CA trusted by the gateway.
@@ -704,42 +743,13 @@ All endpoints return consistent error responses:
 - `CONFLICT`: Resource conflict
 - `INTERNAL_ERROR`: Server error
 
-## Rate Limiting
+## Rate limiting
 
-API endpoints are rate-limited:
-- **Read operations**: 1000 requests/minute
-- **Write operations**: 100 requests/minute
-- **Admin operations**: 50 requests/minute
-
-Rate limit headers:
-```
-X-RateLimit-Limit: 1000
-X-RateLimit-Remaining: 999
-X-RateLimit-Reset: 1642248000
-```
+Rate limiting is applied by the configured gateway policies and plugins. Limits are deployment configuration, not universal management-API constants. Do not rely on the illustrative limits or headers from older versions of this document; inspect the active policy and response headers for the deployed gateway.
 
 ## Pagination
 
-List endpoints support pagination:
-
-```http
-GET /routes?page=1&limit=20&sort=created_at&order=desc
-```
-
-**Response:**
-```json
-{
-  "data": [...],
-  "pagination": {
-    "page": 1,
-    "limit": 20,
-    "total": 100,
-    "pages": 5,
-    "has_next": true,
-    "has_prev": false
-  }
-}
-```
+Pagination parameters and response envelopes are endpoint-specific. Do not assume that every list endpoint accepts the same query parameters or returns a common pagination envelope; use the endpoint's implementation and response model as the contract.
 
 ## Versioning
 
