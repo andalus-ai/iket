@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/x509"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
@@ -68,6 +67,4 @@ func TestValidateEnrollmentHTTPSURL(t *testing.T) {
 	if _, err := validateEnrollmentHTTPSURL("https://gateway.example.test/enroll", "enroll_url"); err != nil {
 		t.Fatalf("expected valid HTTPS URL, got %v", err)
 	}
-
-	_ = x509.NewCertPool() // Keep the test's crypto/x509 import explicit for TLS fixture compatibility.
 }
