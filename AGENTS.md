@@ -76,6 +76,7 @@ Avoid:
 - Credential-bearing CLI HTTP clients must reject redirects; never forward an mTLS identity or enrollment token to a redirect target.
 - CLI enrollment must require HTTPS with normal certificate and hostname verification, bounded request timeouts, and bounded response bodies.
 - Managed CLI context private keys must be `0600`, and their context directories must be `0700`; explicitly tighten modes on existing managed paths.
+- Certificate health diagnostics must verify PEM parsing, client key-pair matching, CA chain and client-auth usage, validity windows, and bounded expiry warnings; do not imply local inspection proves remote trust or revocation state.
 
 - Validate untrusted configuration and request data at clear boundaries.
 - Apply explicit timeouts and cancellation to network and background work.
