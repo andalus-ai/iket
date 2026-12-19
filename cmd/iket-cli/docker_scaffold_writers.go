@@ -20,14 +20,14 @@ func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, 
 	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(layout.configPath, []byte(configContent), 0600); err != nil {
+	if err := writeScaffoldSecretFile(layout.configPath, []byte(configContent)); err != nil {
 		return err
 	}
 	if err := os.WriteFile(layout.servicesPath, []byte(serviceConfigTemplate), 0644); err != nil {
 		return err
 	}
 	if withEnv {
-		if err := os.WriteFile(layout.envPath, []byte(envContent), 0600); err != nil {
+		if err := writeScaffoldSecretFile(layout.envPath, []byte(envContent)); err != nil {
 			return err
 		}
 	}
