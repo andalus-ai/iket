@@ -106,6 +106,50 @@ For multiple replicas, all replicas handling the same enrollment token must use 
 
 See [Certificate enrollment security](security/enrollment-hardening.md).
 
+## Proposal queue digest notifications
+
+Proposal queue notifications are opt-in. Reconciliation runs every 30 seconds, but delivery is throttled by the configured interval and minimum interval. Both the mutation policy and the queue notification policy must be enabled:
+
+```yaml
+security:
+  mutationPolicy:
+    enabled: true
+    proposalQueue:
+      notifications:
+        enabled: true
+        interval: "15m"
+        minNotificationInterval: "5m"
+        onlyOnSLABreach: true
+        onlyOnChange: true
+        environments: ["prod"]
+  notificationWebhooks:
+    - name: "proposal-operations"
+      url: "https://ops.example.com/hooks/iket"
+      events:
+        - "proposal.digest"
+        - "proposal.sla_breach"
+        - "proposal.sla_stage_changed"
+        - "proposal.sla_resolved"
+      environments: ["prod"]
+      timeout: "3s"
+      retryCount: 2
+      retryBackoff: "2s"
+```
+
+The policy fields behave as follows:
+
+- `interval` controls the normal digest notification cadence (default: `15m`).
+- `minNotificationInterval` enforces an additional floor between successful deliveries (default: `5m`).
+- `onlyOnChange` suppresses an unchanged queue digest. Age counters alone do not count as a substantive change.
+- `onlyOnSLABreach` suppresses routine healthy-queue digests, but an existing breach transitioning to healthy still emits the resolution notification.
+- `environments` selects the environments to reconcile. When omitted, Iket derives the environment set from stored proposals.
+
+Subscribe the webhook explicitly to each event it needs; enabling reconciliation does not automatically subscribe every webhook. The event stream includes the periodic digest (`proposal.digest`), active breach (`proposal.sla_breach`), escalation-stage transition (`proposal.sla_stage_changed`), and recovery (`proposal.sla_resolved`).
+
+The notification debounce baseline and SLA transition/escalation state are held in the management API process memory. A process restart resets those in-memory baselines; treat these webhooks as operational signals, not as a durable incident-management or audit system. Protect webhook endpoints and signing secrets according to your deployment's secret-management policy.
+
+See [`config.prebuilt.example.yaml`](../config.prebuilt.example.yaml) for a complete configuration example.
+
 ## Configuration changes and recovery
 
 Use the management CLI and its revision/proposal workflows for remote changes. Before high-impact changes, capture the current state and use preview/confirmation paths where available. Keep backups outside ephemeral container layers and test restore procedures periodically.
