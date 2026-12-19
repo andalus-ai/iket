@@ -9,17 +9,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-package main
-
-import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-
-	"github.com/spf13/cobra"
-)
-
 type serverScaffoldLayout struct {
 	rootDir      string
 	configDir    string
