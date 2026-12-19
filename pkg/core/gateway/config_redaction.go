@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/bhangun/iket/pkg/config"
 )
@@ -41,5 +42,58 @@ func redactConfigSecrets(cfg *config.Config) {
 		if cfg.Security.NotificationWebhooks[i].SigningSecret != "" {
 			cfg.Security.NotificationWebhooks[i].SigningSecret = redactedConfigSecret
 		}
+	}
+	// A PostgreSQL URL can contain credentials in URI user-info or keyword
+	// DSN form. Do not expose the original string through read-only config APIs.
+	if strings.TrimSpace(cfg.Storage.PostgresURL) != "" {
+		cfg.Storage.PostgresURL = redactedConfigSecret
+	}
+	for pluginName, pluginConfig := range cfg.Plugins {
+		redacted, _ := redactConfigValue(pluginConfig).(map[string]interface{})
+		if redacted != nil {
+			cfg.Plugins[pluginName] = redacted
+		}
+	}
+}
+
+func redactConfigValue(value interface{}) interface{} {
+	switch typed := value.(type) {
+	case map[string]interface{}:
+		redacted := make(map[string]interface{}, len(typed))
+		for key, item := range typed {
+			if isSensitiveConfigKey(key) && item != nil {
+				redacted[key] = redactedConfigSecret
+				continue
+			}
+			redacted[key] = redactConfigValue(item)
+		}
+		return redacted
+	case []interface{}:
+		redacted := make([]interface{}, len(typed))
+		for i, item := range typed {
+			redacted[i] = redactConfigValue(item)
+		}
+		return redacted
+	default:
+		return value
+	}
+}
+
+func isSensitiveConfigKey(key string) bool {
+	var normalized strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(key)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			normalized.WriteRune(r)
+		}
+	}
+	switch normalized.String() {
+	case "secret", "secretkey", "password", "passwd", "token",
+		"accesstoken", "refreshtoken", "apikey", "clientsecret",
+		"privatekey", "clientkey", "accesskey", "credential",
+		"credentials", "authorization", "bearertoken", "signingsecret",
+		"jwtsecret":
+		return true
+	default:
+		return false
 	}
 }
