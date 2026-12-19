@@ -128,6 +128,16 @@ This generates the same compose/config scaffold automatically, plus:
 - `config/service.yaml` for service and route definitions
 - `iket-docker.service` if `--with-systemd` is used
 
+Before running the command, provide a strong initial administrator password through the environment (the CLI does not ship a default password):
+
+```bash
+export IKET_ADMIN_PASSWORD="$(openssl rand -base64 32)"
+iket server init --mode docker --output ~/iket-docker --with-systemd
+unset IKET_ADMIN_PASSWORD
+```
+
+The generated `config/config.yaml` and `.env` are private (`0600`); `config/` and `certs/` are restricted (`0700`). The Docker scaffold generates a random PostgreSQL password in `.env`. Keep both secret-bearing files out of source control and backups that are not encrypted. If you omit `--with-env`, provide the required database variables in the environment before running Compose.
+
 The generated Docker scaffold also runs the container with the host UID/GID by default. That is important because Iket auto-generates certs and writes cert/log files into mounted host directories, and the container user must be able to write to those paths.
 
 Create `docker-compose.yaml`:
