@@ -7,14 +7,14 @@ import (
 	"strings"
 )
 
-func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
+func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, timezone, databasePassword, currentUID, currentGID string, withEnv, withSystemd bool) error {
 	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
 	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
 	if err != nil {
 		return fmt.Errorf("encode admin password for YAML: %w", err)
 	}
 	configContent := fmt.Sprintf(prebuiltConfigTemplate, quotedAdminPassword)
-	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, databasePassword, httpPort, httpsPort, enrollmentPort, timezone)
+	envContent := fmt.Sprintf(prebuiltEnvTemplate, imageName, currentUID, currentGID, httpPort, httpsPort, enrollmentPort, timezone, databasePassword)
 	systemdContent := fmt.Sprintf(dockerSystemdTemplate, layout.rootDir)
 
 	if err := os.WriteFile(layout.composePath, []byte(composeContent), 0644); err != nil {
