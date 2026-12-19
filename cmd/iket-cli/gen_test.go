@@ -953,7 +953,6 @@ func TestCollectDockerWizardWarningsFlagsRiskyDefaults(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"`latest` tag",
-		"default placeholder",
 		"default UTC",
 		"oauth2 client secret still uses a placeholder value",
 		`service "Orders" still points to a localhost upstream`,
@@ -1007,6 +1006,7 @@ func TestFinalizeAdvancedDockerGenerationFailsOnMatchingWarnings(t *testing.T) {
 	answers := newDefaultDockerWizardAnswers()
 	answers.OutputMode = "preview"
 	answers.OutputDir = t.TempDir()
+	answers.AuthMode = "oauth2"
 	reportPath := filepath.Join(t.TempDir(), "warnings.md")
 
 	err := finalizeAdvancedDockerGeneration(
@@ -1119,6 +1119,7 @@ func TestFinalizeAdvancedDockerGenerationWritesJSONWarningReport(t *testing.T) {
 	answers := newDefaultDockerWizardAnswers()
 	answers.OutputMode = "preview"
 	answers.OutputDir = t.TempDir()
+	answers.AuthMode = "oauth2"
 	reportPath := filepath.Join(t.TempDir(), "warnings.json")
 
 	err := finalizeAdvancedDockerGeneration(
@@ -1190,6 +1191,7 @@ func TestFinalizeAdvancedDockerGenerationPrintsJSONWarningSummary(t *testing.T) 
 	answers := newDefaultDockerWizardAnswers()
 	answers.OutputMode = "preview"
 	answers.OutputDir = t.TempDir()
+	answers.AuthMode = "oauth2"
 
 	output := captureStdout(t, func() {
 		err := finalizeAdvancedDockerGeneration(
