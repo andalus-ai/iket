@@ -238,36 +238,31 @@ func copyFile(src, dst string, mode os.FileMode) error {
 }
 
 func installCertBundle(name string, bundle certBundle) (Context, error) {
-	targetDir, err := managedCertDirForContext(name)
+	readPEM := func(path, label string) (string, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", fmt.Errorf("read %s: %w", label, err)
+		}
+		if len(data) == 0 {
+			return "", fmt.Errorf("%s is empty", label)
+		}
+		return string(data), nil
+	}
+
+	caPEM, err := readPEM(bundle.CAFile, "CA certificate")
 	if err != nil {
 		return Context{}, err
 	}
-	if err := os.MkdirAll(targetDir, 0700); err != nil {
+	certPEM, err := readPEM(bundle.CertFile, "client certificate")
+	if err != nil {
 		return Context{}, err
 	}
-	if err := os.Chmod(targetDir, 0700); err != nil {
-		return Context{}, fmt.Errorf("restrict managed certificate directory permissions: %w", err)
+	keyPEM, err := readPEM(bundle.KeyFile, "client private key")
+	if err != nil {
+		return Context{}, err
 	}
 
-	caPath := filepath.Join(targetDir, "ca.crt")
-	certPath := filepath.Join(targetDir, "client.crt")
-	keyPath := filepath.Join(targetDir, "client.key")
-
-	if err := copyFile(bundle.CAFile, caPath, 0644); err != nil {
-		return Context{}, fmt.Errorf("copy ca certificate: %w", err)
-	}
-	if err := copyFile(bundle.CertFile, certPath, 0644); err != nil {
-		return Context{}, fmt.Errorf("copy client certificate: %w", err)
-	}
-	if err := copyFile(bundle.KeyFile, keyPath, 0600); err != nil {
-		return Context{}, fmt.Errorf("copy client key: %w", err)
-	}
-
-	return Context{
-		CAFile:   caPath,
-		CertFile: certPath,
-		KeyFile:  keyPath,
-	}, nil
+	return stageManagedContextCerts(name, caPEM, certPEM, keyPEM)
 }
 
 func writeManagedContextCerts(name, caPEM, certPEM, keyPEM string) (Context, error) {
