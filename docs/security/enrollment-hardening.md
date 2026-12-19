@@ -185,3 +185,10 @@ written with mode `0600`.
 Do not use plain HTTP for remote enrollment or management. For local
 development, use a separately configured non-enrollment context only when the
 operator explicitly accepts the lack of transport encryption.
+
+
+## Local CLI certificate health
+
+Use `iket context cert-status [name]` to inspect the CA and client certificate stored for a context without contacting the gateway. The command verifies that the client certificate matches its private key, checks that the client certificate chains to the configured CA for client authentication, and reports validity dates and days remaining. Certificates within 30 days of expiry are reported as `expiring`; expired, not-yet-valid, or untrusted client certificates produce a non-zero command result.
+
+This is a local diagnostic, not a renewal or revocation mechanism. It does not prove that the gateway still trusts the CA, that the certificate has not been revoked by an external mechanism, or that the remote endpoint is reachable. Use `iket context test [name]` for an authenticated connectivity check.
