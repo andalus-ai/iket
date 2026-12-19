@@ -72,6 +72,8 @@ Avoid:
 
 ## Security and operational behavior
 
+- CLI bootstrap must create generated configuration files and configuration backups with owner-only permissions (`0600`); do not silently change permissions on untouched user-managed files.
+
 - Validate untrusted configuration and request data at clear boundaries.
 - Apply explicit timeouts and cancellation to network and background work.
 - Make failure modes visible and intentional (fail-closed for security decisions unless the documented policy explicitly says otherwise).
