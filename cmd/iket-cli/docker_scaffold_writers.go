@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, httpPort, httpsPort, enrollmentPort, databasePassword, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
+func writeDockerScaffold(layout serverScaffoldLayout, imageName, adminPassword, databasePassword, httpPort, httpsPort, enrollmentPort, timezone, currentUID, currentGID string, withEnv, withSystemd bool) error {
 	composeContent := fmt.Sprintf(prebuiltDockerComposeTemplate, imageName, httpPort, httpsPort, enrollmentPort, timezone)
 	quotedAdminPassword, err := quoteScaffoldYAMLString(adminPassword)
 	if err != nil {
