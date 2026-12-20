@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/bhangun/iket/pkg/core/backendpool"
@@ -395,6 +396,10 @@ func (v *SnapshotValidator) Validate(s *provider.ConfigSnapshot) error {
 type RouteValidator struct{}
 
 func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
+	// Health and selector state are keyed by stable backend ID at the plugin
+	// instance boundary. Reusing an ID for a different endpoint would couple
+	// unrelated circuits and weighted scheduling state across routes.
+	backendEndpoints := make(map[string]string)
 	for _, serviceConfig := range s.Services {
 		for _, service := range serviceConfig.Services {
 			if service.Name == "" {
@@ -406,6 +411,38 @@ func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
 			}
 
 			for _, route := range service.Routes {
+				for index, backend := range route.Backends {
+					backendID := strings.TrimSpace(backend.ID)
+					endpoint := strings.TrimSpace(backend.Host)
+					if len(route.Backends) == 1 {
+						if backendID == "" {
+							backendID = fmt.Sprintf("%s:%s:backend:%d", service.Name, route.Path, index)
+						}
+						if endpoint == "" {
+							endpoint = strings.TrimSpace(service.Host)
+						}
+					}
+					if backendID == "" {
+						return &ValidationError{
+							Field: fmt.Sprintf("service.%s.route.%s.backend[%d].id", service.Name, route.Path, index),
+							Message: "backend ID is required for multi-backend routes",
+						}
+					}
+					if endpoint == "" {
+						return &ValidationError{
+							Field: fmt.Sprintf("service.%s.route.%s.backend[%d].host", service.Name, route.Path, index),
+							Message: "backend host is required",
+						}
+					}
+					if previous, exists := backendEndpoints[backendID]; exists && previous != endpoint {
+						return &ValidationError{
+							Field: fmt.Sprintf("service.%s.route.%s.backend[%d].id", service.Name, route.Path, index),
+							Message: fmt.Sprintf("backend ID %q is already assigned to a different endpoint", backendID),
+							Value: backendID,
+						}
+					}
+					backendEndpoints[backendID] = endpoint
+				}
 				if route.Path == "" {
 					return &ValidationError{
 						Field:   fmt.Sprintf("service.%s.route.path", service.Name),
