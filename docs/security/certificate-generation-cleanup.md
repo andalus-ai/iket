@@ -39,7 +39,7 @@ The active context's generation is therefore protected when its certificate path
 
 - Only direct child directories matching `v-<32 lowercase hexadecimal characters>` are considered.
 - Symlinked or non-directory generation entries are protected, not traversed.
-- The managed root must itself be a real directory.
+- The managed root and each existing parent component (`~/.iket`, `certs`, and `contexts`) must be real directories, not symlinks.
 - Before each deletion, the CLI reloads the saved context configuration and rechecks references.
 - Removal is performed relative to an opened managed-root directory; a child symlink cannot redirect removal outside that root.
 - A deletion error is reported as partial cleanup failure. The command reports the number actually removed.
