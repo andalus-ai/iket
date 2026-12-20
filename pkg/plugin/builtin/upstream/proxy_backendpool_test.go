@@ -298,7 +298,7 @@ func TestProxyBackendCandidatesFailOverOnTransportFailure(t *testing.T) {
 
 func TestProxyBackendCandidatesDoNotFailOverAfterResponseStreamingStarts(t *testing.T) {
 	var firstCalls, secondCalls atomic.Int32
-	payload := strings.Repeat("x", maxRetryResponseBufferBytes+128)
+	payload := strings.Repeat("x", maxBackendFailoverResponseBufferBytes+128)
 	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		firstCalls.Add(1)
 		w.WriteHeader(http.StatusServiceUnavailable)
