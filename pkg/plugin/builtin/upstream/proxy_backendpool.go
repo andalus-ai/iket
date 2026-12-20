@@ -48,6 +48,8 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	// Validate every configured endpoint before acquiring health permits. A
 	// malformed candidate is a configuration error, not a backend failure.
 	remaining := append([]backendpool.Backend(nil), backends...)
+	allowFailover := retrySafeMethod(request.Method) &&
+		(request.Body == nil || request.Body == http.NoBody || request.GetBody != nil)
 	endpoints := make(map[string]*url.URL, len(remaining))
 	for _, backend := range remaining {
 		parsed, err := url.Parse(backend.Endpoint)
@@ -180,7 +182,7 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		}
 
 		failed := proxyErr != nil || transportFailed == true || admissionRejected == true || status >= http.StatusInternalServerError
-		if failed && len(remaining) > 0 {
+		if failed && allowFailover && len(remaining) > 0 {
 			lastWriter = buffered
 			lastTransportFailure = transportFailed == true || proxyErr != nil
 			continue
