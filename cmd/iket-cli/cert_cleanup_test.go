@@ -113,6 +113,11 @@ func TestApplyManagedCertificateCleanupRemovesOnlyPlannedOrphans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(10 * time.Millisecond)
+	rollback, err := stageManagedContextCerts("prod", readTestPEM(t, ca), readTestPEM(t, cert), readTestPEM(t, key))
+	if err != nil {
+		t.Fatal(err)
+	}
 	keep, err := stageManagedContextCerts("prod", readTestPEM(t, ca), readTestPEM(t, cert), readTestPEM(t, key))
 	if err != nil {
 		t.Fatal(err)
@@ -144,5 +149,8 @@ func TestApplyManagedCertificateCleanupRemovesOnlyPlannedOrphans(t *testing.T) {
 	}
 	if _, err := os.Stat(keepDir); err != nil {
 		t.Fatalf("referenced generation must remain: %v", err)
+	}
+	if _, err := os.Stat(filepath.Dir(rollback.CertFile)); err != nil {
+		t.Fatalf("newest valid unreferenced rollback generation must remain: %v", err)
 	}
 }
