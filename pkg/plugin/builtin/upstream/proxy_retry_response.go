@@ -19,6 +19,7 @@ type retryResponseWriter struct {
 	body        bytes.Buffer
 	status      int
 	committed   bool
+	hijacked    bool
 	overflow    bool
 }
 
@@ -76,10 +77,18 @@ func (w *retryResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("underlying response writer does not support hijacking")
 	}
-	return hijacker.Hijack()
+	conn, readWriter, err := hijacker.Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	w.hijacked = true
+	return conn, readWriter, nil
 }
 
 func (w *retryResponseWriter) responseStatus() int {
+	if w.hijacked {
+		return http.StatusSwitchingProtocols
+	}
 	if w.status == 0 {
 		return http.StatusOK
 	}
@@ -87,7 +96,7 @@ func (w *retryResponseWriter) responseStatus() int {
 }
 
 func (w *retryResponseWriter) commit() error {
-	if w.committed {
+	if w.hijacked || w.committed {
 		return nil
 	}
 	copyHeaders(w.destination.Header(), w.header)
