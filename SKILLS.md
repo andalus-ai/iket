@@ -313,3 +313,16 @@ Checklist:
 - Verify the candidate identity against the selected context's gateway before mutating the config; preserve all non-certificate context settings.
 - Test failed verification leaves the context unchanged, successful rollback changes only certificate paths, and references include all contexts.
 - Do not add deletion/garbage collection until reference-aware cleanup can protect every context.
+
+
+### Managed certificate generation cleanup
+
+Use this when changing `iket context cert-cleanup` or managed certificate retention.
+
+- Dry-run is the default; require explicit `--apply` before deleting any generation.
+- Protect all generations referenced by any saved context, including partial CA/cert/key path references.
+- Retain at least one newest valid unreferenced generation for rollback; default retention is one and `--keep-last` cannot be less than one.
+- Consider only direct managed-root children matching `v-<32 lowercase hexadecimal characters>`; ignore unrelated entries and protect symlinked generation directories.
+- Re-read CLI configuration before each deletion and use root-relative filesystem operations.
+- Test cross-context references, active references, invalid orphan generations, retention ordering, symlink protection, dry-run non-mutation, and apply behavior.
+- Document that cleanup is local-only and cannot atomically coordinate with another CLI process changing the config concurrently.

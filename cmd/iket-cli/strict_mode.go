@@ -112,6 +112,12 @@ func strictRevisionMetadataRequirements(cmd *cobra.Command, args []string) (requ
 	if cmd == nil || dryRun {
 		return false, false, false
 	}
+	if cmd.CommandPath() == "iket context cert-cleanup" {
+		apply, _ := cmd.Flags().GetBool("apply")
+		if !apply {
+			return false, false, false
+		}
+	}
 	cmdPath := cmd.CommandPath()
 	if !isDangerousCommandPath(cmdPath, args) {
 		return false, false, false
@@ -129,6 +135,7 @@ func strictRevisionMetadataRequirements(cmd *cobra.Command, args []string) (requ
 		"iket client rotate":    true,
 		"iket client update":    true,
 		"iket context cert-rollback": true,
+		"iket context cert-cleanup":  true,
 		"iket backup restore":   true,
 		"iket revision restore": true,
 	}
