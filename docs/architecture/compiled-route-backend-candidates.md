@@ -26,7 +26,8 @@ services:
 - IDs are logical identities. Do not derive them from hostnames or URLs; endpoint
   rotation must not reset backend health or selection state.
 - A zero or omitted weight defaults to 1. Negative weights are rejected.
-- A service-wide `host` remains required by the current runtime as the compatibility upstream; routes without candidates continue to use it.
+- A service-wide `host` remains required by the current runtime as the
+  compatibility upstream; routes without candidates continue to use it.
 - A single configured backend may omit its ID and host to use a deterministic
   route-scoped ID and the service host for compatibility.
 
@@ -37,7 +38,34 @@ The compiler retains candidates as runtime-neutral
 a defensive copy in the execution state key `upstream_backends`. This keeps
 upstream plugins independent of compiler and configuration package types.
 
-This handoff is groundwork only: the active upstream proxy continues to use its
-existing single `upstream_url` until selector and health-permit integration is
-implemented and covered by proxy-level tests. Configuring a backend list does
-not yet enable multi-backend request routing.
+## Active proxy behavior
+
+The active upstream proxy consumes `upstream_backends` when present:
+
+- Smooth weighted round-robin selects among candidates whose health permits can
+  be acquired. Open circuits and exhausted half-open permits are excluded.
+- A final 5xx response or transport failure marks that backend as failed and
+  allows the proxy to try another eligible candidate. Each candidate response
+  is buffered before it is exposed, so intermediate failures are not sent to
+  the client.
+- If every candidate is circuit-open, the gateway returns `503 Service
+  Unavailable` with `Retry-After: 1`. If all candidates were attempted and
+  failed, the final backend response is returned.
+- HTTP upgrades select one healthy backend without response-buffered failover,
+  preserving the existing hijack/upgrade path.
+- Routes without `upstream_backends` retain the existing single
+  `upstream_url` behavior.
+
+The proxy health policy is process-local and configurable through upstream
+plugin settings:
+
+| Setting | Default | Meaning |
+|---|---:|---|
+| `backend_health_failure_threshold` | `3` | Consecutive failures before opening a circuit |
+| `backend_health_cooldown` | `15s` | Time before a circuit can enter half-open |
+| `backend_health_half_open_max_requests` | `1` | Concurrent half-open requests |
+| `backend_health_recovery_success_threshold` | `2` | Consecutive half-open successes to close |
+
+These settings apply to the plugin's backend registry. Health state is not
+persisted across process restarts, and active health-check probes or outlier
+latency detection are not part of this request-driven circuit integration.
