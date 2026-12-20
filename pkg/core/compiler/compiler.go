@@ -2,9 +2,11 @@ package compiler
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 
+	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/provider"
 	"github.com/bhangun/iket/pkg/logging"
@@ -29,6 +31,7 @@ type CompiledRoute struct {
 	Path     string
 	Methods  []string
 	Upstream string
+	Backends []backendpool.Backend
 
 	// Compiled, immutable pipeline
 	Pipeline engine.CompiledPipeline
@@ -212,11 +215,17 @@ func (c *Compiler) compileRoute(service provider.Service, route provider.RouterC
 		routeID = fmt.Sprintf("%s:%s", service.Name, route.Path)
 	}
 
+	backends, err := compileBackends(service, route, routeID)
+	if err != nil {
+		return nil, err
+	}
+
 	return &CompiledRoute{
 		ID:       routeID,
 		Path:     route.Path,
 		Methods:  c.getMethods(route),
 		Upstream: service.Host,
+		Backends: backends,
 		Pipeline: pipeline,
 		Metadata: map[string]interface{}{
 			"service": service.Name,
@@ -337,6 +346,7 @@ func (c *Compiler) routesEqual(r1, r2 *CompiledRoute) bool {
 	// Simple comparison - in production, do deep comparison
 	return r1.Path == r2.Path &&
 		r1.Upstream == r2.Upstream &&
+		reflect.DeepEqual(r1.Backends, r2.Backends) &&
 		r1.Priority == r2.Priority &&
 		r1.Enabled == r2.Enabled
 }
