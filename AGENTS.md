@@ -120,3 +120,14 @@ Avoid:
 - On verification failure, leave the entire context entry unchanged, including its server URL, strictness, and active-context selection.
 - Inventory references across every saved CLI context before any future cleanup; a partial CA/cert/key reference is still a reference and must prevent deletion.
 - Treat inventory as diagnostic only. Do not delete generations or imply local inspection proves server-side revocation/trust.
+
+
+## Managed certificate generation cleanup invariant
+
+- `iket context cert-cleanup [name]` is a dry-run by default; deletion requires the explicit `--apply` flag.
+- Scan every saved CLI context and protect a generation if any CA, client-certificate, or private-key path points inside it; partial references are sufficient.
+- Retain at least one newest valid unreferenced generation for rollback (default `--keep-last 1`); never delete a referenced or symlinked generation directory.
+- Delete only direct child directories whose names match `v-<32 lowercase hexadecimal characters>`; never follow symlinks or accept arbitrary paths.
+- Re-read the saved CLI configuration immediately before each deletion and use root-relative removal so a child symlink cannot redirect deletion outside the managed root.
+- Keep dry-run output explicit about retained, protected, and deletion candidates. Report partial cleanup failures; never claim all files were removed if an individual deletion failed.
+- Cleanup is local retention hygiene only. It does not revoke certificates or alter gateway-side trust, and it cannot provide an atomic transaction with other concurrently running CLI processes.
