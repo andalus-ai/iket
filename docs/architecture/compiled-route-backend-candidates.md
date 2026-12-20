@@ -68,6 +68,8 @@ plugin settings:
 | `backend_health_half_open_max_requests` | `1` | Concurrent half-open requests |
 | `backend_health_recovery_success_threshold` | `2` | Consecutive half-open successes to close |
 
-These settings apply to the plugin's backend registry. Health state is not
-persisted across process restarts, and active health-check probes or outlier
-latency detection are not part of this request-driven circuit integration.
+These settings apply to the plugin's backend registry. Existing route-level
+backend health-check/outlier fields are not yet consumed by this compiler-to-proxy
+contract; use the plugin-level policy above for request-driven circuit behavior.
+Health state is not persisted across process restarts, and active health-check
+probes or outlier latency detection are not part of this integration.
