@@ -1,0 +1,193 @@
+package upstream
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+
+	"github.com/bhangun/iket/pkg/core/backendpool"
+	"github.com/bhangun/iket/pkg/core/engine"
+)
+
+// upstreamBackendsFromContext reads the typed backend handoff published by
+// runtime middleware. A missing or incompatible value preserves single-host
+// routing; an explicitly empty candidate set is not treated as a pool.
+func upstreamBackendsFromContext(ctx *engine.ExecutionContext) ([]backendpool.Backend, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	value, ok := ctx.GetState("upstream_backends")
+	if !ok {
+		return nil, false
+	}
+	backends, ok := value.([]backendpool.Backend)
+	if !ok || len(backends) == 0 {
+		return nil, false
+	}
+	return append([]backendpool.Backend(nil), backends...), true
+}
+
+// proxyBackendCandidates tries eligible backends in selector order. Each
+// backend attempt is buffered so a failed response can be discarded before
+// failover; protocol upgrades still pass through the response-writer Hijacker.
+func (p *UpstreamProxyPlugin) proxyBackendCandidates(
+	ctx *engine.ExecutionContext,
+	w http.ResponseWriter,
+	request *http.Request,
+	backends []backendpool.Backend,
+) (string, error) {
+	if ctx == nil || request == nil || w == nil {
+		return "", fmt.Errorf("backend proxy requires execution context, request, and response writer")
+	}
+	if len(backends) == 0 {
+		return "", backendpool.ErrNoBackends
+	}
+
+	// Validate every configured endpoint before acquiring health permits. A
+	// malformed candidate is a configuration error, not a backend failure.
+	remaining := append([]backendpool.Backend(nil), backends...)
+	endpoints := make(map[string]*url.URL, len(remaining))
+	for _, backend := range remaining {
+		parsed, err := url.Parse(backend.Endpoint)
+		if err != nil || parsed == nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return "", fmt.Errorf("backend %q has invalid HTTP endpoint %q", backend.ID, backend.Endpoint)
+		}
+		endpoints[backend.ID] = parsed
+	}
+
+	p.mu.RLock()
+	selector := p.backendSelector
+	registry := p.backendHealth
+	policy := p.healthPolicy
+	p.mu.RUnlock()
+	if selector == nil || registry == nil {
+		return "", fmt.Errorf("backend selector and health registry must be initialized")
+	}
+
+	var lastWriter *retryResponseWriter
+	var lastBackend string
+	var lastErr error
+	attempted := false
+
+	for len(remaining) > 0 {
+		eligible := make([]backendpool.Backend, 0, len(remaining))
+		permits := make(map[string]*backendpool.HealthPermit, len(remaining))
+		for _, backend := range remaining {
+			permit, _, err := registry.AcquirePermit(backend.ID, policy)
+			if err != nil {
+				for _, acquired := range permits { _, _ = acquired.Release() }
+				return "", fmt.Errorf("acquire health permit for backend %q: %w", backend.ID, err)
+			}
+			if permit == nil {
+				continue
+			}
+			eligible = append(eligible, backend)
+			permits[backend.ID] = permit
+		}
+
+		if len(eligible) == 0 {
+			if !attempted {
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, "no healthy upstream backend is available", http.StatusServiceUnavailable)
+				ctx.SetState("upstream_status", http.StatusServiceUnavailable)
+				ctx.SetState("upstream_health_unavailable", true)
+				return "", nil
+			}
+			break
+		}
+
+		selected, err := selector.Select(eligible)
+		if err != nil {
+			for _, permit := range permits { _, _ = permit.Release() }
+			return "", fmt.Errorf("select upstream backend: %w", err)
+		}
+		selectedPermit := permits[selected.ID]
+		for id, permit := range permits {
+			if id != selected.ID {
+				_, _ = permit.Release()
+			}
+		}
+		remaining = removeBackend(remaining, selected.ID)
+		attempted = true
+		lastBackend = selected.ID
+
+		attemptContext := &engine.ExecutionContext{
+			Context: ctx.Context,
+			RequestID: ctx.RequestID,
+			RouteID: ctx.RouteID,
+		}
+		buffered := newRetryResponseWriter(w)
+		proxyErr := p.proxyRequest(attemptContext, buffered, request, endpoints[selected.ID])
+		statusValue, _ := attemptContext.GetState("upstream_status")
+		status, _ := statusValue.(int)
+		transportFailed, _ := attemptContext.GetState("upstream_transport_error")
+		admissionRejected, _ := attemptContext.GetState("upstream_admission_rejected")
+
+		if proxyErr != nil && (errors.Is(proxyErr, context.Canceled) || errors.Is(proxyErr, context.DeadlineExceeded)) {
+			_, _ = selectedPermit.Release()
+			return selected.Endpoint, proxyErr
+		}
+		if admissionRejected == true {
+			_, _ = selectedPermit.Release()
+		} else if proxyErr != nil || transportFailed == true || status >= http.StatusInternalServerError {
+			_, _ = selectedPermit.Failure()
+		} else {
+			_, _ = selectedPermit.Success()
+		}
+
+		failed := proxyErr != nil || transportFailed == true || admissionRejected == true || status >= http.StatusInternalServerError
+		if failed && len(remaining) > 0 {
+			lastWriter = buffered
+			lastErr = proxyErr
+			continue
+		}
+
+		if proxyErr != nil && status == 0 {
+			http.Error(buffered, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+			ctx.SetState("upstream_status", http.StatusBadGateway)
+			ctx.SetState("upstream_transport_error", true)
+		}
+		if buffered.responseStatus() != http.StatusSwitchingProtocols {
+			if err := buffered.commit(); err != nil {
+				return selected.Endpoint, fmt.Errorf("commit backend response: %w", err)
+			}
+		}
+		ctx.SetState("upstream_status", buffered.responseStatus())
+		ctx.SetState("upstream_transport_error", transportFailed == true || proxyErr != nil)
+		ctx.SetState("upstream_backend_id", selected.ID)
+		ctx.SetState("upstream_health_unavailable", false)
+		return selected.Endpoint, proxyErr
+	}
+
+	// All candidates that were actually attempted failed. Return the last
+	// backend response rather than replacing its useful status/body with 503.
+	if lastWriter != nil {
+		if lastWriter.responseStatus() != http.StatusSwitchingProtocols {
+			if err := lastWriter.commit(); err != nil {
+				return lastBackend, fmt.Errorf("commit final backend response: %w", err)
+			}
+		}
+		ctx.SetState("upstream_status", lastWriter.responseStatus())
+		ctx.SetState("upstream_backend_id", lastBackend)
+		ctx.SetState("upstream_transport_error", lastErr != nil)
+		return lastBackend, lastErr
+	}
+
+	w.Header().Set("Retry-After", "1")
+	http.Error(w, "no healthy upstream backend is available", http.StatusServiceUnavailable)
+	ctx.SetState("upstream_status", http.StatusServiceUnavailable)
+	ctx.SetState("upstream_health_unavailable", true)
+	return "", nil
+}
+
+func removeBackend(backends []backendpool.Backend, backendID string) []backendpool.Backend {
+	remaining := make([]backendpool.Backend, 0, len(backends)-1)
+	for _, backend := range backends {
+		if backend.ID != backendID {
+			remaining = append(remaining, backend)
+		}
+	}
+	return remaining
+}
