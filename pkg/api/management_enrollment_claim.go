@@ -27,6 +27,12 @@ func verifyEnrollmentTokenSecret(record enrollmentTokenRecord, secret string) bo
 // directory, so redemption and revocation have a well-defined winner even
 // when separate gateway processes handle the requests.
 func claimEnrollmentTokenAt(dir string, record enrollmentTokenRecord, secret string, now time.Time) error {
+	if !validEnrollmentTokenID(record.ID) {
+		return errEnrollmentTokenAlreadyUsed
+	}
+	if err := ensurePrivateSnapshotDir(dir); err != nil {
+		return fmt.Errorf("secure enrollment token directory: %w", err)
+	}
 	if !verifyEnrollmentTokenSecret(record, secret) {
 		return errEnrollmentTokenSecretInvalid
 	}
@@ -39,13 +45,19 @@ func claimEnrollmentTokenAt(dir string, record enrollmentTokenRecord, secret str
 
 	activePath := filepath.Join(dir, record.ID+".json")
 	usedPath := filepath.Join(dir, record.ID+".used.json")
-	if _, err := os.Stat(usedPath); err == nil {
+	if err := secureSnapshotFile(usedPath); err == nil {
 		return errEnrollmentTokenAlreadyUsed
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect consumed enrollment token: %w", err)
 	}
+	if err := secureSnapshotFile(activePath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("claim enrollment token: %w", errEnrollmentTokenAlreadyUsed)
+		}
+		return fmt.Errorf("secure active enrollment token: %w", err)
+	}
 	if err := os.Rename(activePath, usedPath); err != nil {
-		if _, statErr := os.Stat(usedPath); statErr == nil {
+		if statErr := secureSnapshotFile(usedPath); statErr == nil {
 			return errEnrollmentTokenAlreadyUsed
 		}
 		if errors.Is(err, os.ErrNotExist) {
@@ -60,6 +72,9 @@ func claimEnrollmentTokenAt(dir string, record enrollmentTokenRecord, secret str
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode consumed enrollment token: %w", err)
+	}
+	if err := secureSnapshotFile(usedPath); err != nil {
+		return fmt.Errorf("secure consumed enrollment token: %w", err)
 	}
 	file, err := os.OpenFile(usedPath, os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {

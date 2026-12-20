@@ -18,14 +18,24 @@ type retryResponseWriter struct {
 	header      http.Header
 	body        bytes.Buffer
 	status      int
+	bufferLimit int
 	committed   bool
+	hijacked    bool
 	overflow    bool
 }
 
 func newRetryResponseWriter(destination http.ResponseWriter) *retryResponseWriter {
+	return newRetryResponseWriterWithLimit(destination, maxRetryResponseBufferBytes)
+}
+
+func newRetryResponseWriterWithLimit(destination http.ResponseWriter, bufferLimit int) *retryResponseWriter {
+	if bufferLimit <= 0 {
+		bufferLimit = maxRetryResponseBufferBytes
+	}
 	return &retryResponseWriter{
 		destination: destination,
 		header:      make(http.Header),
+		bufferLimit: bufferLimit,
 	}
 }
 
@@ -43,7 +53,7 @@ func (w *retryResponseWriter) Write(body []byte) (int, error) {
 	if w.committed {
 		return w.destination.Write(body)
 	}
-	if int64(w.body.Len())+int64(len(body)) <= maxRetryResponseBufferBytes {
+	if int64(w.body.Len())+int64(len(body)) <= int64(w.bufferLimit) {
 		return w.body.Write(body)
 	}
 
@@ -76,10 +86,18 @@ func (w *retryResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("underlying response writer does not support hijacking")
 	}
-	return hijacker.Hijack()
+	conn, readWriter, err := hijacker.Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	w.hijacked = true
+	return conn, readWriter, nil
 }
 
 func (w *retryResponseWriter) responseStatus() int {
+	if w.hijacked {
+		return http.StatusSwitchingProtocols
+	}
 	if w.status == 0 {
 		return http.StatusOK
 	}
@@ -87,7 +105,7 @@ func (w *retryResponseWriter) responseStatus() int {
 }
 
 func (w *retryResponseWriter) commit() error {
-	if w.committed {
+	if w.hijacked || w.committed {
 		return nil
 	}
 	copyHeaders(w.destination.Header(), w.header)

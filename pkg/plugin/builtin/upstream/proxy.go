@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
@@ -47,6 +48,12 @@ type UpstreamProxyPlugin struct {
 	transport      *http.Transport
 	transportStats *proxyTransportStats
 
+	// Backend selection and health are owned by this plugin instance. Stable
+	// backend IDs keep circuit state independent from endpoint rotation.
+	backendSelector backendpool.Selector
+	backendHealth   *backendpool.HealthRegistry
+	healthPolicy    backendpool.HealthPolicy
+
 	logger *logging.Logger
 	mu     sync.RWMutex
 }
@@ -78,6 +85,12 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		},
 		logger:         logger,
 		transportStats: &proxyTransportStats{},
+		backendSelector: &backendpool.WeightedRoundRobinSelector{},
+		backendHealth:   backendpool.NewHealthRegistry(nil),
+		healthPolicy: backendpool.HealthPolicy{
+			FailureThreshold: 3, Cooldown: 15 * time.Second,
+			HalfOpenMaxRequests: 1, RecoverySuccessThreshold: 2,
+		},
 	}
 
 	plugin.initializeTransport()
@@ -191,12 +204,31 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
+	backendFailureThreshold, err := configuredPoolLimit(config, "backend_health_failure_threshold", p.healthPolicy.FailureThreshold, 1, 1000)
+	if err != nil { return err }
+	backendHalfOpenMax, err := configuredPoolLimit(config, "backend_health_half_open_max_requests", p.healthPolicy.HalfOpenMaxRequests, 1, 1000)
+	if err != nil { return err }
+	backendRecoveryThreshold, err := configuredPoolLimit(config, "backend_health_recovery_success_threshold", p.healthPolicy.RecoverySuccessThreshold, 1, 1000)
+	if err != nil { return err }
+	backendCooldown := p.healthPolicy.Cooldown
+	if value, ok := config["backend_health_cooldown"]; ok {
+		backendCooldown, err = parseProxyDuration(value, false)
+		if err != nil || backendCooldown <= 0 {
+			return fmt.Errorf("invalid upstream proxy backend_health_cooldown: must be a positive duration")
+		}
+	}
 	idleConnTimeout := p.idleConnTimeout
 	if value, ok := config["idle_conn_timeout"]; ok {
 		idleConnTimeout, err = parseProxyDuration(value, true)
 		if err != nil {
 			return fmt.Errorf("invalid upstream proxy idle_conn_timeout: %w", err)
 		}
+	}
+	p.healthPolicy = backendpool.HealthPolicy{
+		FailureThreshold: backendFailureThreshold,
+		Cooldown: backendCooldown,
+		HalfOpenMaxRequests: backendHalfOpenMax,
+		RecoverySuccessThreshold: backendRecoveryThreshold,
 	}
 	p.maxIdleConns = maxIdleConns
 	p.maxIdleConnsPerHost = maxIdleConnsPerHost
@@ -261,26 +293,35 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 		return fmt.Errorf("compiled route not found in context")
 	}
 
-	// Extract upstream URL from route
-	upstream := upstreamURLFromContext(ctx, route)
-	if upstream == "" {
-		return fmt.Errorf("no upstream configured for route")
-	}
-
-	// Parse upstream URL
-	upstreamURL, err := url.Parse(upstream)
-	if err != nil {
-		return fmt.Errorf("invalid upstream URL: %w", err)
-	}
-
-	// Proxy the request
+	// Prefer route-scoped candidates when the compiler published them. Routes
+	// without candidates retain the established single-upstream behavior.
 	startTime := time.Now()
-	err = p.proxyRequest(ctx, w, httpReq, upstreamURL)
+	var upstream string
+	var err error
+	if candidates, present, candidatesErr := upstreamBackendsFromContext(ctx); candidatesErr != nil {
+		err = candidatesErr
+	} else if present {
+		upstream, err = p.proxyBackendCandidates(ctx, w, httpReq, candidates)
+	} else {
+		upstream = upstreamURLFromContext(ctx, route)
+		if upstream == "" {
+			return fmt.Errorf("no upstream configured for route")
+		}
+		var upstreamURL *url.URL
+		upstreamURL, err = url.Parse(upstream)
+		if err == nil {
+			err = p.proxyRequest(ctx, w, httpReq, upstreamURL)
+		} else {
+			err = fmt.Errorf("invalid upstream URL: %w", err)
+		}
+	}
 	duration := time.Since(startTime)
 
 	// Store upstream response info in context
 	ctx.SetState("upstream_duration", duration)
-	ctx.SetState("upstream_url", upstream)
+	if upstream != "" {
+		ctx.SetState("upstream_url", upstream)
+	}
 	p.recordBackendTelemetry(ctx, duration, err)
 	if rejected, _ := ctx.GetState("upstream_admission_rejected"); rejected == true {
 		p.logger.Info("Upstream proxy admission rejected",
@@ -293,7 +334,6 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	if err != nil {
 		p.logger.Error("Upstream proxy failed",
 			err,
-			logging.String("upstream", upstream),
 			logging.String("request_id", ctx.RequestID),
 			logging.Duration("duration", duration),
 		)
@@ -301,7 +341,6 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	}
 
 	p.logger.Debug("Upstream proxy successful",
-		logging.String("upstream", upstream),
 		logging.String("request_id", ctx.RequestID),
 		logging.Duration("duration", duration),
 	)
@@ -576,6 +615,10 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"max_in_flight_per_host": p.maxInFlightPerHost,
 		"idle_conn_timeout":       p.idleConnTimeout.String(),
 		"max_retries":             p.maxRetries,
+		"backend_health_failure_threshold": p.healthPolicy.FailureThreshold,
+		"backend_health_cooldown": p.healthPolicy.Cooldown.String(),
+		"backend_health_half_open_max_requests": p.healthPolicy.HalfOpenMaxRequests,
+		"backend_health_recovery_success_threshold": p.healthPolicy.RecoverySuccessThreshold,
 		"request_timeout":         p.requestTimeout.String(),
 		"connect_timeout":         p.connectTimeout.String(),
 		"tls_handshake_timeout":   p.tlsHandshakeTimeout.String(),

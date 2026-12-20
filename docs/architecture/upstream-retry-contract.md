@@ -31,7 +31,7 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 ## Streaming and protocol upgrades
 
 - The retry response writer must preserve http.Flusher behavior. A flush commits the buffered response before forwarding the flush, after which retries are disabled.
-- The retry response writer must preserve http.Hijacker for HTTP protocol upgrades. It commits the handshake headers/status before transferring connection ownership.
+- The retry response writer must preserve http.Hijacker for HTTP protocol upgrades. It delegates connection ownership directly and does not commit an ordinary HTTP response before the upgrade handshake is written to the hijacked connection.
 - Request sanitization must preserve the Upgrade protocol token until httputil.ReverseProxy has identified the upgrade. Restore Connection: Upgrade and Upgrade inside the ReverseProxy Director, after its request-header sanitization.
 - For a 101 Switching Protocols response, ModifyResponse must preserve Connection and Upgrade so ReverseProxy can validate and forward the handshake. It may still remove unrelated hop-by-hop response headers.
 - Validate both directions through a real HTTP server/client integration test (for example, a WebSocket echo), not only a mock response-writer unit test.
@@ -116,7 +116,7 @@ The original request context is propagated to every attempt and to the backoff w
 
 Errors that prevent a response from being produced or committed (for example, request cancellation, request replay setup failure, or response-writer failure) remain execution errors.
 
-Retry decisions are made before committing a buffered response. Once a response has been committed or streamed, no further attempt is allowed.
+Retry decisions are made before committing a buffered response. Once a response has been committed or streamed, no further attempt is allowed. Backend failover follows the same replay-safety rule: it is limited to idempotent methods with a replayable body (or no body). A replayable POST is still not automatically failover-safe; the proxy does not repeat non-idempotent operations against another backend.
 
 ## Security and observability
 
