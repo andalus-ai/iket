@@ -14,19 +14,19 @@ import (
 // upstreamBackendsFromContext reads the typed backend handoff published by
 // runtime middleware. A missing or incompatible value preserves single-host
 // routing; an explicitly empty candidate set is not treated as a pool.
-func upstreamBackendsFromContext(ctx *engine.ExecutionContext) ([]backendpool.Backend, bool) {
+func upstreamBackendsFromContext(ctx *engine.ExecutionContext) ([]backendpool.Backend, bool, error) {
 	if ctx == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	value, ok := ctx.GetState("upstream_backends")
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	backends, ok := value.([]backendpool.Backend)
 	if !ok || len(backends) == 0 {
-		return nil, false
+		return nil, true, fmt.Errorf("compiled upstream backend candidates have an invalid execution-state value")
 	}
-	return append([]backendpool.Backend(nil), backends...), true
+	return append([]backendpool.Backend(nil), backends...), true, nil
 }
 
 // proxyBackendCandidates tries eligible backends in selector order. Each
@@ -86,7 +86,9 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 			ctx.SetState("upstream_health_unavailable", true)
 			return "", nil
 		}
-		attemptContext := &engine.ExecutionContext{Context: ctx.Context, RequestID: ctx.RequestID, RouteID: ctx.RouteID}
+		requestContext := ctx.Context
+		if requestContext == nil { requestContext = request.Context() }
+		attemptContext := &engine.ExecutionContext{Context: requestContext, RequestID: ctx.RequestID, RouteID: ctx.RouteID}
 		err = p.proxyRequest(attemptContext, w, request, endpoints[selected.ID])
 		statusValue, _ := attemptContext.GetState("upstream_status")
 		status, _ := statusValue.(int)
@@ -146,8 +148,10 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		attempted = true
 		lastBackend = selected.ID
 
+		requestContext := ctx.Context
+		if requestContext == nil { requestContext = request.Context() }
 		attemptContext := &engine.ExecutionContext{
-			Context: ctx.Context,
+			Context: requestContext,
 			RequestID: ctx.RequestID,
 			RouteID: ctx.RouteID,
 		}
@@ -157,6 +161,12 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		status, _ := statusValue.(int)
 		transportFailed, _ := attemptContext.GetState("upstream_transport_error")
 		admissionRejected, _ := attemptContext.GetState("upstream_admission_rejected")
+		if proxyErr != nil && status == 0 {
+			http.Error(buffered, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+			status = http.StatusBadGateway
+			transportFailed = true
+			lastErr = nil // The gateway-owned 502 is a completed HTTP outcome.
+		}
 
 		if proxyErr != nil && (errors.Is(proxyErr, context.Canceled) || errors.Is(proxyErr, context.DeadlineExceeded)) {
 			_, _ = selectedPermit.Release()
@@ -173,15 +183,11 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		failed := proxyErr != nil || transportFailed == true || admissionRejected == true || status >= http.StatusInternalServerError
 		if failed && len(remaining) > 0 {
 			lastWriter = buffered
-			lastErr = proxyErr
+			lastErr = nil
 			continue
 		}
 
-		if proxyErr != nil && status == 0 {
-			http.Error(buffered, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
-			ctx.SetState("upstream_status", http.StatusBadGateway)
-			ctx.SetState("upstream_transport_error", true)
-		}
+		
 		if buffered.responseStatus() != http.StatusSwitchingProtocols {
 			if err := buffered.commit(); err != nil {
 				return selected.Endpoint, fmt.Errorf("commit backend response: %w", err)
