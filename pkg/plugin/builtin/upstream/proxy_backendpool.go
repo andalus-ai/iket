@@ -47,6 +47,9 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	if len(backends) == 0 {
 		return "", backendpool.ErrNoBackends
 	}
+	if len(backends) > backendpool.MaxBackendCandidates {
+		return "", fmt.Errorf("%w: candidate count %d exceeds maximum %d", backendpool.ErrInvalidBackend, len(backends), backendpool.MaxBackendCandidates)
+	}
 
 	// Validate every configured endpoint before acquiring health permits. A
 	// malformed candidate is a configuration error, not a backend failure.
