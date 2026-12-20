@@ -210,11 +210,9 @@ func (c *Compiler) compileRoute(service provider.Service, route provider.RouterC
 		}
 	}
 
-	// Determine route ID
-	routeID := route.Name
-	if routeID == "" {
-		routeID = fmt.Sprintf("%s:%s", service.Name, route.Path)
-	}
+	// Determine route ID using the same identity function as validation so
+	// generated single-backend IDs remain stable and collision checks agree.
+	routeID := compiledRouteID(service.Name, route.Name, route.Path)
 
 	backends, err := compileBackends(service, route, routeID)
 	if err != nil {
@@ -392,6 +390,15 @@ func (v *SnapshotValidator) Validate(s *provider.ConfigSnapshot) error {
 	return nil
 }
 
+// compiledRouteID returns the stable route identity used by compiler output
+// and deterministic single-backend compatibility IDs.
+func compiledRouteID(serviceName, routeName, routePath string) string {
+	if routeName != "" {
+		return routeName
+	}
+	return fmt.Sprintf("%s:%s", serviceName, routePath)
+}
+
 // RouteValidator validates route configurations
 type RouteValidator struct{}
 
@@ -416,7 +423,7 @@ func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
 					endpoint := strings.TrimSpace(backend.Host)
 					if len(route.Backends) == 1 {
 						if backendID == "" {
-							backendID = fmt.Sprintf("%s:%s:backend:%d", service.Name, route.Path, index)
+							backendID = fmt.Sprintf("%s:backend:%d", compiledRouteID(service.Name, route.Name, route.Path), index)
 						}
 						if endpoint == "" {
 							endpoint = strings.TrimSpace(service.Host)
