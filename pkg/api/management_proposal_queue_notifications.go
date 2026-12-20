@@ -54,7 +54,13 @@ func (api *ManagementAPI) reconcileProposalQueueDigestNotifications(now time.Tim
 		attention, _ := digest["attention_required"].(map[string]interface{})
 		slaBreachCount := intValue(attention["sla_breach_count"])
 		if policy.OnlyOnSLABreach && slaBreachCount == 0 {
-			continue
+			// A transition from an active breach to a healthy queue is still an
+			// actionable SLA notification. Allow the event emitter to produce
+			// proposal.sla_resolved, but suppress ordinary no-breach digests.
+			previousState := api.currentProposalQueueSLABreachState(key)
+			if strings.TrimSpace(previousState.IncidentID) == "" {
+				continue
+			}
 		}
 		if policy.OnlyOnChange && checksum != "" && checksum == lastChecksum {
 			continue
