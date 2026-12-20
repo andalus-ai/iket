@@ -50,9 +50,9 @@ func initContextCertificateCleanupCmd(contextCmd *cobra.Command) {
 			if err != nil {
 				return err
 			}
-			if !apply {
+			if !apply || dryRun {
 				writeCertificateCleanupPlan(cmd, plan, false)
-				fmt.Fprintln(cmd.OutOrStdout(), "Dry run only; no files were changed. Re-run with --apply to remove eligible generations.")
+				fmt.Fprintln(cmd.OutOrStdout(), "Dry run only; no files were changed. Re-run with --apply (without --dry-run) to remove eligible generations.")
 				return nil
 			}
 
