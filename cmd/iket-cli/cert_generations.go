@@ -40,7 +40,7 @@ func initContextCertificateGenerationCmd(contextCmd *cobra.Command) {
 			if len(args) == 1 {
 				name = args[0]
 			}
-			ctx, ok := cfg.Contexts[name]
+			_, ok := cfg.Contexts[name]
 			if !ok {
 				return fmt.Errorf("context %q not found", name)
 			}
@@ -75,7 +75,6 @@ func initContextCertificateGenerationCmd(contextCmd *cobra.Command) {
 			if len(generations) == 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "No managed certificate generations found for context %q.\n", name)
 			}
-			_ = ctx
 			return nil
 		},
 	}
@@ -130,7 +129,9 @@ func listManagedCertificateGenerations(name string, cfg *CLIConfig, now time.Tim
 			item.Status = "invalid-directory"
 		} else {
 			generationContext := managedGenerationContext(generationDir)
-			if err := validateManagedClientIdentity(generationContext, now); err != nil {
+			if err := validateManagedGenerationFiles(generationContext); err != nil {
+				item.Status = "invalid"
+			} else if err := validateManagedClientIdentity(generationContext, now); err != nil {
 				item.Status = "invalid"
 			} else {
 				cert, certErr := readCertificateFile(generationContext.CertFile)
@@ -186,6 +187,9 @@ func rollbackManagedContextGeneration(cfg *CLIConfig, contextName, generationNam
 		return fmt.Errorf("certificate generation %s is not a regular directory", generationName)
 	}
 	target := managedGenerationContext(generationDir)
+	if err := validateManagedGenerationFiles(target); err != nil {
+		return fmt.Errorf("certificate generation %s failed file safety checks: %w", generationName, err)
+	}
 	if err := validateManagedClientIdentity(target, time.Now()); err != nil {
 		return fmt.Errorf("certificate generation %s failed local validation: %w", generationName, err)
 	}
@@ -231,4 +235,28 @@ func contextsReferencingGeneration(cfg *CLIConfig, generationDir string) []strin
 	}
 	sort.Strings(references)
 	return references
+}
+
+func validateManagedGenerationFiles(ctx Context) error {
+	for _, item := range []struct {
+		name string
+		path string
+		key  bool
+	}{
+		{name: "CA certificate", path: ctx.CAFile},
+		{name: "client certificate", path: ctx.CertFile},
+		{name: "client private key", path: ctx.KeyFile, key: true},
+	} {
+		info, err := os.Lstat(item.path)
+		if err != nil {
+			return fmt.Errorf("inspect %s: %w", item.name, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is not a regular file", item.name)
+		}
+		if item.key && info.Mode().Perm() != 0600 {
+			return fmt.Errorf("client private key permissions are %04o; expected 0600", info.Mode().Perm())
+		}
+	}
+	return nil
 }
