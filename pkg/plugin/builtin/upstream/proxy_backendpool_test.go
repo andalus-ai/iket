@@ -254,3 +254,17 @@ func TestProxyBackendCandidatesDoNotFailOverNonIdempotentRequests(t *testing.T) 
 		t.Fatalf("response status = %d, want 503 from first backend", writer.Code)
 	}
 }
+
+func TestProxyBackendCandidatesRejectDuplicateStableIDs(t *testing.T) {
+	plugin := newBackendPoolTestPlugin(t)
+	ctx := engine.NewExecutionContext(context.Background(), "backend-duplicate-id", "", "route")
+	writer := httptest.NewRecorder()
+	_, err := plugin.proxyBackendCandidates(ctx, writer, httptest.NewRequest(http.MethodGet, "/items", nil), []backendpool.Backend{
+		{ID: "same", Endpoint: "http://127.0.0.1:1", Weight: 1},
+		{ID: " same ", Endpoint: "http://127.0.0.1:2", Weight: 1},
+	})
+	if err == nil { t.Fatal("expected duplicate stable backend IDs to be rejected") }
+	if writer.Code != http.StatusOK || writer.Body.Len() != 0 {
+		t.Fatalf("invalid candidate config must fail before writing response: status=%d body=%q", writer.Code, writer.Body.String())
+	}
+}
