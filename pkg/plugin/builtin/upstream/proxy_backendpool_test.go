@@ -136,7 +136,8 @@ func TestUpstreamBackendsFromContextCopiesCandidates(t *testing.T) {
 	ctx := engine.NewExecutionContext(context.Background(), "backend-copy", "", "route")
 	configured := []backendpool.Backend{{ID: "backend-a", Endpoint: "http://a.internal", Weight: 1}}
 	ctx.SetState("upstream_backends", configured)
-	got, ok := upstreamBackendsFromContext(ctx)
+	got, ok, err := upstreamBackendsFromContext(ctx)
+	if err != nil { t.Fatal(err) }
 	if !ok || len(got) != 1 { t.Fatalf("candidates = %#v, present=%v", got, ok) }
 	got[0].Endpoint = "http://mutated.internal"
 	if configured[0].Endpoint != "http://a.internal" { t.Fatal("context candidates were not defensively copied") }
