@@ -275,7 +275,7 @@ Strict mode is enabled per saved CLI context with `iket context add <name> --str
 
 - **Confirmation:** Commands not on the safe list prompt for a manual `y/N` confirmation.
 - **Revision label:** Strict-mode mutations generally require `--label`.
-- **High-impact metadata:** The current classifier additionally requires `--note` and `--change-ref` for selected destructive operations (including selected deletes, disables, client credential/metadata changes, backup/revision restore) and replacement operations such as `config apply --replace`, `service apply --replace`, replacement proposals, and `push --strategy replace`.
+- **High-impact metadata:** The current classifier additionally requires `--note` and `--change-ref` for selected destructive operations (including selected deletes, disables, client credential/metadata changes, certificate-generation rollback, backup/revision restore) and replacement operations such as `config apply --replace`, `service apply --replace`, replacement proposals, and `push --strategy replace`.
 - **Preview:** `--dry-run` is a global flag consumed by supported mutation commands. It suppresses revision-metadata requirements for those previewed operations; it does not make an unsupported command previewable.
 - **Automation override:** Global `--force` / `-f` bypasses strict-mode confirmation and its metadata gate.
 
