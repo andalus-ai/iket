@@ -100,10 +100,16 @@ func TestDockerScaffoldProtectsCredentialsAndRequiresDatabaseSecret(t *testing.T
 		t.Fatalf("prepare scaffold: %v", err)
 	}
 	if err := writeDockerScaffold(layout, serverScaffoldOptions{
-		imageName: "iket:test", adminPassword: "admin-password-with-16-plus",
-		databasePassword: "random-db-secret", httpPort: "7100", httpsPort: "8443",
-		enrollmentPort: "9443", timezone: "UTC", currentUID: "1000", currentGID: "1000",
-		withEnv: true, withSystemd: false,
+		imageName:        "iket:test",
+		adminPassword:    "admin-password-with-16-plus",
+		databasePassword: "random-db-secret",
+		httpPort:         "7100",
+		httpsPort:        "8443",
+		enrollmentPort:   "9443",
+		timezone:         "UTC",
+		currentUID:       "1000",
+		currentGID:       "1000",
+		withEnv:          true,
 	}); err != nil {
 		t.Fatalf("write Docker scaffold: %v", err)
 	}
@@ -169,9 +175,12 @@ func TestHostScaffoldProtectsCredentialsAndRequiresDatabaseURL(t *testing.T) {
 		t.Fatalf("prepare scaffold: %v", err)
 	}
 	if err := writeHostScaffold(layout, serverScaffoldOptions{
-		adminPassword: "admin-password-with-16-plus", httpPort: "7100",
-		httpsPort: "8443", enrollmentPort: "9443", timezone: "UTC",
-		withEnv: true, withSystemd: false,
+		adminPassword:  "admin-password-with-16-plus",
+		httpPort:       "7100",
+		httpsPort:      "8443",
+		enrollmentPort: "9443",
+		timezone:       "UTC",
+		withEnv:        true,
 	}); err != nil {
 		t.Fatalf("write host scaffold: %v", err)
 	}
