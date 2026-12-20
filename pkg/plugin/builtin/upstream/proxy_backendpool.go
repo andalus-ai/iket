@@ -15,6 +15,8 @@ import (
 // upstreamBackendsFromContext reads the typed backend handoff published by
 // runtime middleware. Missing state preserves single-host routing; malformed
 // or empty published state is rejected rather than silently bypassing the pool.
+const maxBackendFailoverResponseBufferBytes = 64 << 10
+
 func upstreamBackendsFromContext(ctx *engine.ExecutionContext) ([]backendpool.Backend, bool, error) {
 	if ctx == nil {
 		return nil, false, nil
@@ -145,7 +147,7 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 			RequestID: ctx.RequestID,
 			RouteID: ctx.RouteID,
 		}
-		buffered := newRetryResponseWriter(w)
+		buffered := newRetryResponseWriterWithLimit(w, maxBackendFailoverResponseBufferBytes)
 		proxyErr := p.proxyRequest(attemptContext, buffered, request, endpoints[selected.ID])
 		statusValue, _ := attemptContext.GetState("upstream_status")
 		status, _ := statusValue.(int)
