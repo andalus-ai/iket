@@ -53,8 +53,10 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		(request.Body == nil || request.Body == http.NoBody || request.GetBody != nil)
 	endpoints := make(map[string]*url.URL, len(remaining))
 	seenIDs := make(map[string]struct{}, len(remaining))
-	for _, backend := range remaining {
+	for i := range remaining {
+		backend := &remaining[i]
 		backend.ID = strings.TrimSpace(backend.ID)
+		backend.Endpoint = strings.TrimSpace(backend.Endpoint)
 		if backend.ID == "" || backend.Weight < 0 {
 			return "", fmt.Errorf("%w: backend ID is required and weight must not be negative", backendpool.ErrInvalidBackend)
 		}
@@ -68,7 +70,6 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		}
 		endpoints[backend.ID] = parsed
 	}
-
 	p.mu.RLock()
 	selector := p.backendSelector
 	registry := p.backendHealth
