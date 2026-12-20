@@ -212,3 +212,12 @@ implement server-side certificate revocation, or establish a trust-overlap
 policy. Retired generations require a future explicit, reference-aware cleanup
 operation; do not delete them manually while a context may still reference one.
 
+
+
+## Managed certificate generation inventory and rollback
+
+Use `iket context cert-generations [name]` to inspect versioned managed identities. The inventory reports local validation status, client certificate expiry, the generation currently referenced by the selected context, and all saved contexts whose CA, client certificate, or private-key path points into that generation. Invalid, incomplete, or unsafe generation directories remain visible as invalid rather than being treated as rollback candidates.
+
+Use `iket context cert-rollback <name> <generation>` to roll a saved context back. Generation identifiers must match the generated `v-<32 lowercase hexadecimal characters>` form. Before changing the saved context, the CLI rejects symlinked/non-regular generation files, requires the managed private key to remain mode `0600`, validates the CA/client chain and key pair, and authenticates the candidate identity to that context's configured gateway. A local validation or gateway verification failure leaves the context configuration unchanged. The rollback preserves the context's server URL and other non-certificate settings and does not change which CLI context is globally selected.
+
+The generation inventory is a reference diagnostic, not a garbage collector. No generation deletion is provided by these commands. Keep retired generations until an explicit cleanup operation can prove that no saved context references them. Rollback also does not revoke certificates at the gateway or change server-side CA trust.
