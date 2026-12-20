@@ -120,22 +120,11 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	}
 
 	for len(remaining) > 0 {
-		eligible := make([]backendpool.Backend, 0, len(remaining))
-		permits := make(map[string]*backendpool.HealthPermit, len(remaining))
-		for _, backend := range remaining {
-			permit, _, err := registry.AcquirePermit(backend.ID, policy)
-			if err != nil {
-				for _, acquired := range permits { _, _ = acquired.Release() }
-				return "", fmt.Errorf("acquire health permit for backend %q: %w", backend.ID, err)
-			}
-			if permit == nil {
-				continue
-			}
-			eligible = append(eligible, backend)
-			permits[backend.ID] = permit
+		selected, selectedPermit, err := p.acquireSelectedBackend(remaining, selector, registry, policy)
+		if err != nil {
+			return "", err
 		}
-
-		if len(eligible) == 0 {
+		if selectedPermit == nil {
 			if !attempted {
 				w.Header().Set("Retry-After", "1")
 				http.Error(w, "no healthy upstream backend is available", http.StatusServiceUnavailable)
@@ -144,18 +133,6 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 				return "", nil
 			}
 			break
-		}
-
-		selected, err := selector.Select(eligible)
-		if err != nil {
-			for _, permit := range permits { _, _ = permit.Release() }
-			return "", fmt.Errorf("select upstream backend: %w", err)
-		}
-		selectedPermit := permits[selected.ID]
-		for id, permit := range permits {
-			if id != selected.ID {
-				_, _ = permit.Release()
-			}
 		}
 		remaining = removeBackend(remaining, selected.ID)
 		attempted = true
