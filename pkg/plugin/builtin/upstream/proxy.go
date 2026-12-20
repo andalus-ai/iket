@@ -334,7 +334,6 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	if err != nil {
 		p.logger.Error("Upstream proxy failed",
 			err,
-			logging.String("upstream", upstream),
 			logging.String("request_id", ctx.RequestID),
 			logging.Duration("duration", duration),
 		)
@@ -342,7 +341,6 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	}
 
 	p.logger.Debug("Upstream proxy successful",
-		logging.String("upstream", upstream),
 		logging.String("request_id", ctx.RequestID),
 		logging.Duration("duration", duration),
 	)
