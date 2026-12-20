@@ -79,6 +79,8 @@ func isDangerousCommandPath(cmdPath string, args []string) bool {
 		"iket client get":                                                            true,
 		"iket context list":                                                          true,
 		"iket context test":                                                          true,
+		"iket context cert-status":                                                  true,
+		"iket context cert-generations":                                            true,
 		"iket cert status":                                                           true,
 		"iket cert list-remote":                                                      true,
 		"iket backup list":                                                           true,
@@ -126,6 +128,7 @@ func strictRevisionMetadataRequirements(cmd *cobra.Command, args []string) (requ
 		"iket client enable":    true,
 		"iket client rotate":    true,
 		"iket client update":    true,
+		"iket context cert-rollback": true,
 		"iket backup restore":   true,
 		"iket revision restore": true,
 	}

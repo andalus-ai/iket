@@ -2,6 +2,7 @@ package backendpool
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -53,4 +54,15 @@ func TestSelectorRejectsInvalidCandidates(t *testing.T) {
 func TestSelectorRejectsEmptyPool(t *testing.T) {
 	_, err := (&RoundRobinSelector{}).Select(nil)
 	if !errors.Is(err, ErrNoBackends) { t.Fatalf("Select() error = %v, want ErrNoBackends", err) }
+}
+
+func TestSelectorRejectsOversizedCandidateSet(t *testing.T) {
+	backends := make([]Backend, MaxBackendCandidates+1)
+	for i := range backends {
+		backends[i] = Backend{ID: fmt.Sprintf("backend-%d", i), Endpoint: fmt.Sprintf("http://backend-%d", i), Weight: 1}
+	}
+	_, err := (&WeightedRoundRobinSelector{}).Select(backends)
+	if !errors.Is(err, ErrInvalidBackend) {
+		t.Fatalf("Select() error = %v, want ErrInvalidBackend for more than %d candidates", err, MaxBackendCandidates)
+	}
 }
