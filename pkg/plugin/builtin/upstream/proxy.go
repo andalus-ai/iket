@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
 	"github.com/bhangun/iket/pkg/core/telemetry"
 	"github.com/bhangun/iket/pkg/logging"
@@ -47,6 +48,12 @@ type UpstreamProxyPlugin struct {
 	transport      *http.Transport
 	transportStats *proxyTransportStats
 
+	// Backend selection and health are owned by this plugin instance. Stable
+	// backend IDs keep circuit state independent from endpoint rotation.
+	backendSelector backendpool.Selector
+	backendHealth   *backendpool.HealthRegistry
+	healthPolicy    backendpool.HealthPolicy
+
 	logger *logging.Logger
 	mu     sync.RWMutex
 }
@@ -78,6 +85,12 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		},
 		logger:         logger,
 		transportStats: &proxyTransportStats{},
+		backendSelector: &backendpool.WeightedRoundRobinSelector{},
+		backendHealth:   backendpool.NewHealthRegistry(nil),
+		healthPolicy: backendpool.HealthPolicy{
+			FailureThreshold: 3, Cooldown: 15 * time.Second,
+			HalfOpenMaxRequests: 1, RecoverySuccessThreshold: 2,
+		},
 	}
 
 	plugin.initializeTransport()
@@ -261,26 +274,33 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 		return fmt.Errorf("compiled route not found in context")
 	}
 
-	// Extract upstream URL from route
-	upstream := upstreamURLFromContext(ctx, route)
-	if upstream == "" {
-		return fmt.Errorf("no upstream configured for route")
-	}
-
-	// Parse upstream URL
-	upstreamURL, err := url.Parse(upstream)
-	if err != nil {
-		return fmt.Errorf("invalid upstream URL: %w", err)
-	}
-
-	// Proxy the request
+	// Prefer route-scoped candidates when the compiler published them. Routes
+	// without candidates retain the established single-upstream behavior.
 	startTime := time.Now()
-	err = p.proxyRequest(ctx, w, httpReq, upstreamURL)
+	var upstream string
+	var err error
+	if candidates, ok := upstreamBackendsFromContext(ctx); ok {
+		upstream, err = p.proxyBackendCandidates(ctx, w, httpReq, candidates)
+	} else {
+		upstream = upstreamURLFromContext(ctx, route)
+		if upstream == "" {
+			return fmt.Errorf("no upstream configured for route")
+		}
+		var upstreamURL *url.URL
+		upstreamURL, err = url.Parse(upstream)
+		if err == nil {
+			err = p.proxyRequest(ctx, w, httpReq, upstreamURL)
+		} else {
+			err = fmt.Errorf("invalid upstream URL: %w", err)
+		}
+	}
 	duration := time.Since(startTime)
 
 	// Store upstream response info in context
 	ctx.SetState("upstream_duration", duration)
-	ctx.SetState("upstream_url", upstream)
+	if upstream != "" {
+		ctx.SetState("upstream_url", upstream)
+	}
 	p.recordBackendTelemetry(ctx, duration, err)
 	if rejected, _ := ctx.GetState("upstream_admission_rejected"); rejected == true {
 		p.logger.Info("Upstream proxy admission rejected",
