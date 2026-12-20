@@ -326,3 +326,23 @@ func TestProxyBackendCandidatesDoNotFailOverAfterResponseStreamingStarts(t *test
 		t.Fatalf("streamed response was changed: status=%d bytes=%d", writer.Code, writer.Body.Len())
 	}
 }
+
+func TestBackendHealthPolicyAppliesOnlyExplicitOverrides(t *testing.T) {
+	defaults := backendpool.HealthPolicy{
+		FailureThreshold: 3, Cooldown: 15 * time.Second,
+		HalfOpenMaxRequests: 1, RecoverySuccessThreshold: 2,
+	}
+	threshold := 8
+	cooldown := 40 * time.Second
+	got := backendHealthPolicy(defaults, &backendpool.HealthPolicyOverride{
+		FailureThreshold: &threshold, Cooldown: &cooldown,
+	})
+	if got.FailureThreshold != 8 || got.Cooldown != cooldown ||
+		got.HalfOpenMaxRequests != defaults.HalfOpenMaxRequests ||
+		got.RecoverySuccessThreshold != defaults.RecoverySuccessThreshold {
+		t.Fatalf("unexpected merged policy: %#v", got)
+	}
+	if inherited := backendHealthPolicy(defaults, nil); inherited != defaults {
+		t.Fatalf("nil override changed defaults: %#v", inherited)
+	}
+}
