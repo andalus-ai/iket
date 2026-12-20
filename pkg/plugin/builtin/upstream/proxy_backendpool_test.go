@@ -268,3 +268,30 @@ func TestProxyBackendCandidatesRejectDuplicateStableIDs(t *testing.T) {
 		t.Fatalf("invalid candidate config must fail before writing response: status=%d body=%q", writer.Code, writer.Body.String())
 	}
 }
+
+func TestProxyBackendCandidatesFailOverOnTransportFailure(t *testing.T) {
+	unreachable := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	unreachableURL := unreachable.URL
+	unreachable.Close()
+	var healthyCalls atomic.Int32
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		healthyCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("transport failover recovered"))
+	}))
+	defer healthy.Close()
+
+	plugin := newBackendPoolTestPlugin(t)
+	ctx := engine.NewExecutionContext(context.Background(), "backend-transport-failover", "", "route")
+	writer := httptest.NewRecorder()
+	selected, err := plugin.proxyBackendCandidates(ctx, writer, httptest.NewRequest(http.MethodGet, "/items", nil), []backendpool.Backend{
+		{ID: "unreachable", Endpoint: unreachableURL, Weight: 1},
+		{ID: "healthy", Endpoint: healthy.URL, Weight: 1},
+	})
+	if err != nil { t.Fatalf("proxyBackendCandidates: %v", err) }
+	if selected != healthy.URL { t.Fatalf("selected endpoint = %q, want healthy backend %q", selected, healthy.URL) }
+	if healthyCalls.Load() != 1 { t.Fatalf("healthy backend calls = %d, want 1", healthyCalls.Load()) }
+	if writer.Code != http.StatusOK || writer.Body.String() != "transport failover recovered" {
+		t.Fatalf("response = %d %q, want recovered backend response", writer.Code, writer.Body.String())
+	}
+}
