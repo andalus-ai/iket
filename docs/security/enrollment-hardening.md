@@ -90,6 +90,27 @@ shared enrollment store is configured. A future storage abstraction can replace
 the file rename with a database transaction or conditional state transition
 without changing the HTTP contract.
 
+
+## CSR validation and issued certificate profile
+
+Iket verifies the CSR signature before using its public key. The CSR's subject,
+SANs, and requested extensions are not copied into the issued certificate.
+The certificate subject is constructed by the server from the enrollment
+token's configured client common name, with the organization fixed to
+`Iket`. This prevents a client from using a CSR to request another identity
+or inject DNS, IP, URI, CA, or other certificate extensions.
+
+The supported client public keys are RSA keys from 2048 through 8192 bits and
+ECDSA keys on P-256 or P-384. Other key types and curves are rejected. RSA
+certificates receive `digitalSignature` and `keyEncipherment` key usages;
+ECDSA certificates receive `digitalSignature` only. All issued certificates
+are non-CA certificates restricted to the TLS client-auth extended key usage.
+
+Issued certificate validity is at most 365 days and is always capped at the
+enrollment CA's `NotAfter` time. The certificate's `NotBefore` is also kept
+within the CA validity interval. Enrollment fails if the CA has insufficient
+remaining validity to issue a usable certificate.
+
 ## Request limits and operational protection
 
 The enrollment and certificate-upload handlers cap JSON request bodies at
