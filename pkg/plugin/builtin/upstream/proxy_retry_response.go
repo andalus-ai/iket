@@ -18,15 +18,24 @@ type retryResponseWriter struct {
 	header      http.Header
 	body        bytes.Buffer
 	status      int
+	bufferLimit int
 	committed   bool
 	hijacked    bool
 	overflow    bool
 }
 
 func newRetryResponseWriter(destination http.ResponseWriter) *retryResponseWriter {
+	return newRetryResponseWriterWithLimit(destination, maxRetryResponseBufferBytes)
+}
+
+func newRetryResponseWriterWithLimit(destination http.ResponseWriter, bufferLimit int) *retryResponseWriter {
+	if bufferLimit <= 0 {
+		bufferLimit = maxRetryResponseBufferBytes
+	}
 	return &retryResponseWriter{
 		destination: destination,
 		header:      make(http.Header),
+		bufferLimit: bufferLimit,
 	}
 }
 
@@ -44,7 +53,7 @@ func (w *retryResponseWriter) Write(body []byte) (int, error) {
 	if w.committed {
 		return w.destination.Write(body)
 	}
-	if int64(w.body.Len())+int64(len(body)) <= maxRetryResponseBufferBytes {
+	if int64(w.body.Len())+int64(len(body)) <= int64(w.bufferLimit) {
 		return w.body.Write(body)
 	}
 
