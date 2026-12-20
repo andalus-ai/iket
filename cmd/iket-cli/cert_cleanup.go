@@ -67,6 +67,37 @@ func initContextCertificateCleanupCmd(contextCmd *cobra.Command) {
 	contextCmd.AddCommand(cleanupCmd)
 }
 
+func managedCertificateCleanupRoot(contextName string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	home, err = filepath.Abs(home)
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	baseDir, err := managedCertDirForContext(contextName)
+	if err != nil {
+		return "", err
+	}
+	// Check every managed path component, not only the final generation root:
+	// a symlink in .iket/certs/contexts would otherwise redirect cleanup.
+	components := []string{home, filepath.Join(home, ".iket"), filepath.Join(home, ".iket", "certs"), filepath.Join(home, ".iket", "certs", "contexts"), baseDir}
+	for _, path := range components {
+		info, statErr := os.Lstat(path)
+		if os.IsNotExist(statErr) {
+			break
+		}
+		if statErr != nil {
+			return "", fmt.Errorf("inspect managed certificate path %s: %w", path, statErr)
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("managed certificate path %s is not a real directory", path)
+		}
+	}
+	return baseDir, nil
+}
+
 func planManagedCertificateCleanup(contextName string, cfg *CLIConfig, keepLast int, now time.Time) ([]certificateGenerationCleanupItem, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("CLI configuration is required")
@@ -74,7 +105,7 @@ func planManagedCertificateCleanup(contextName string, cfg *CLIConfig, keepLast 
 	if keepLast < 1 {
 		return nil, fmt.Errorf("keep-last must be at least 1")
 	}
-	baseDir, err := managedCertDirForContext(contextName)
+	baseDir, err := managedCertificateCleanupRoot(contextName)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +177,7 @@ func planManagedCertificateCleanup(contextName string, cfg *CLIConfig, keepLast 
 }
 
 func applyManagedCertificateCleanup(contextName string, plan []certificateGenerationCleanupItem) (int, error) {
-	baseDir, err := managedCertDirForContext(contextName)
+	baseDir, err := managedCertificateCleanupRoot(contextName)
 	if err != nil {
 		return 0, err
 	}
