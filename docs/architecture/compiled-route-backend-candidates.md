@@ -14,6 +14,10 @@ services:
           - id: catalog-primary
             host: http://catalog-a.internal
             weight: 3
+            failureThreshold: 5
+            cooldown: 30s
+            halfOpenMaxRequests: 2
+            recoverySuccessThreshold: 3
           - id: catalog-secondary
             host: http://catalog-b.internal
             weight: 1
@@ -73,8 +77,15 @@ plugin settings:
 | `backend_health_half_open_max_requests` | `1` | Concurrent half-open requests |
 | `backend_health_recovery_success_threshold` | `2` | Consecutive half-open successes to close |
 
-These settings apply to the plugin's backend registry. Existing route-level
-backend health-check/outlier fields are not yet consumed by this compiler-to-proxy
-contract; use the plugin-level policy above for request-driven circuit behavior.
-Health state is not persisted across process restarts, and active health-check
-probes or outlier latency detection are not part of this integration.
+These settings are defaults for the plugin's backend registry. A route backend may
+override individual circuit fields with `failureThreshold`, `cooldown`,
+`halfOpenMaxRequests`, and `recoverySuccessThreshold`. Omitted or zero numeric
+values and an omitted cooldown inherit the plugin default; a configured cooldown
+must be a positive Go duration (for example, `30s` or `1m`). Negative numeric
+values and invalid/non-positive cooldowns are rejected during compilation.
+
+Per-backend overrides affect request-driven circuit admission and outcomes only.
+Health state is not persisted across process restarts. Active health-check probes
+and outlier latency detection are not part of this integration; the existing
+`healthCheckPath`, `healthInterval`, `healthTimeout`, and outlier settings
+remain configuration-only until a separate bounded probe lifecycle is implemented.

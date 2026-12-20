@@ -235,7 +235,8 @@ func (p *UpstreamProxyPlugin) acquireSelectedBackend(
 	eligible := make([]backendpool.Backend, 0, len(backends))
 	permits := make(map[string]*backendpool.HealthPermit, len(backends))
 	for _, backend := range backends {
-		permit, _, err := registry.AcquirePermit(backend.ID, policy)
+		effectivePolicy := backendHealthPolicy(policy, backend.HealthPolicy)
+		permit, _, err := registry.AcquirePermit(backend.ID, effectivePolicy)
 		if err != nil {
 			for _, acquired := range permits { _, _ = acquired.Release() }
 			return backendpool.Backend{}, nil, fmt.Errorf("acquire health permit for backend %q: %w", backend.ID, err)
@@ -257,4 +258,27 @@ func (p *UpstreamProxyPlugin) acquireSelectedBackend(
 		if id != selected.ID { _, _ = permit.Release() }
 	}
 	return selected, permits[selected.ID], nil
+}
+
+
+// backendHealthPolicy applies only explicitly configured fields. This preserves
+// plugin defaults for omitted values and allows each backend to tune its own
+// circuit without changing shared registry semantics.
+func backendHealthPolicy(defaults backendpool.HealthPolicy, override *backendpool.HealthPolicyOverride) backendpool.HealthPolicy {
+	if override == nil {
+		return defaults
+	}
+	if override.FailureThreshold != nil {
+		defaults.FailureThreshold = *override.FailureThreshold
+	}
+	if override.Cooldown != nil {
+		defaults.Cooldown = *override.Cooldown
+	}
+	if override.HalfOpenMaxRequests != nil {
+		defaults.HalfOpenMaxRequests = *override.HalfOpenMaxRequests
+	}
+	if override.RecoverySuccessThreshold != nil {
+		defaults.RecoverySuccessThreshold = *override.RecoverySuccessThreshold
+	}
+	return defaults
 }

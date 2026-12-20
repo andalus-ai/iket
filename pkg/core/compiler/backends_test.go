@@ -3,6 +3,7 @@ package compiler
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/backendpool"
@@ -150,4 +151,36 @@ func TestRouteValidatorAllowsBackendIDSharedForSameEndpoint(t *testing.T) {
 	if err := (&RouteValidator{}).Validate(snapshot); err != nil {
 		t.Fatalf("same backend identity and endpoint should be shareable across routes: %v", err)
 	}
+}
+
+func TestCompileBackendsPreservesHealthPolicyOverrides(t *testing.T) {
+	route := config.RouterConfig{Backends: []config.Backend{{
+		ID: "primary", Host: "http://primary.internal", Weight: 2,
+		FailureThreshold: 7, Cooldown: "45s", HalfOpenMaxRequests: 3,
+		RecoverySuccessThreshold: 4,
+	}}}
+	got, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items")
+	if err != nil { t.Fatalf("compileBackends: %v", err) }
+	if len(got) != 1 || got[0].HealthPolicy == nil { t.Fatalf("compiled policy missing: %#v", got) }
+	p := got[0].HealthPolicy
+	if p.FailureThreshold == nil || *p.FailureThreshold != 7 ||
+		p.Cooldown == nil || *p.Cooldown != 45*time.Second ||
+		p.HalfOpenMaxRequests == nil || *p.HalfOpenMaxRequests != 3 ||
+		p.RecoverySuccessThreshold == nil || *p.RecoverySuccessThreshold != 4 {
+		t.Fatalf("unexpected compiled health policy: %#v", p)
+	}
+}
+
+func TestCompileBackendsRejectsInvalidHealthPolicyDuration(t *testing.T) {
+	route := config.RouterConfig{Backends: []config.Backend{{ID: "primary", Host: "http://primary.internal", Cooldown: "not-a-duration"}}}
+	if _, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items"); err == nil {
+		t.Fatal("expected invalid backend cooldown to be rejected")
+	}
+}
+
+func TestCompileBackendsLeavesUnspecifiedHealthPolicyInherited(t *testing.T) {
+	route := config.RouterConfig{Backends: []config.Backend{{ID: "primary", Host: "http://primary.internal"}}}
+	got, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items")
+	if err != nil { t.Fatalf("compileBackends: %v", err) }
+	if got[0].HealthPolicy != nil { t.Fatalf("unspecified health policy should inherit defaults, got %#v", got[0].HealthPolicy) }
 }
