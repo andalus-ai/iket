@@ -239,7 +239,7 @@ type configRevisionRecord struct {
 }
 
 func createConfigBackup(cfg *config.Config) (string, string, int64, error) {
-	if err := os.MkdirAll(backupsDir(), 0700); err != nil {
+	if err := ensurePrivateSnapshotDir(backupsDir()); err != nil {
 		return "", "", 0, err
 	}
 	if cfg == nil {
@@ -258,7 +258,7 @@ func createConfigBackup(cfg *config.Config) (string, string, int64, error) {
 }
 
 func listConfigBackups() ([]map[string]interface{}, error) {
-	if err := os.MkdirAll(backupsDir(), 0700); err != nil {
+	if err := ensurePrivateSnapshotDir(backupsDir()); err != nil {
 		return nil, err
 	}
 	files, err := os.ReadDir(backupsDir())
@@ -267,12 +267,16 @@ func listConfigBackups() ([]map[string]interface{}, error) {
 	}
 	backups := make([]map[string]interface{}, 0)
 	for _, file := range files {
-		if file.IsDir() || filepath.Ext(file.Name()) != ".json" {
+		if file.IsDir() || file.Type()&os.ModeSymlink != 0 || filepath.Ext(file.Name()) != ".json" {
 			continue
+		}
+		path := filepath.Join(backupsDir(), file.Name())
+		if err := secureSnapshotFile(path); err != nil {
+			return nil, fmt.Errorf("secure backup file %q: %w", file.Name(), err)
 		}
 		info, err := file.Info()
 		if err != nil {
-			continue
+			return nil, err
 		}
 		backups = append(backups, map[string]interface{}{
 			"id":         strings.TrimSuffix(file.Name(), ".json"),
@@ -288,7 +292,16 @@ func restoreConfigBackup(gw interface { UpdateConfig(*config.Config) error }, id
 	if !validBackupID(id) {
 		return coreerrors.New(coreerrors.CodeBackupNotFound, "Backup not found")
 	}
+	if err := ensurePrivateSnapshotDir(backupsDir()); err != nil {
+		return err
+	}
 	path := filepath.Join(backupsDir(), id+".json")
+	if err := secureSnapshotFile(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return coreerrors.New(coreerrors.CodeBackupNotFound, "Backup not found")
+		}
+		return err
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -475,14 +488,43 @@ func validRevisionID(id string) bool {
 	return revisionIDPattern.MatchString(strings.TrimSpace(id))
 }
 
+
+ // ensurePrivateSnapshotDir hardens an existing snapshot directory as well as
+ // newly created ones. Refuse a symlink or non-directory at the final path so
+ // snapshot operations cannot silently follow a redirected storage location.
+func ensurePrivateSnapshotDir(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("snapshot path %q is not a directory", dir)
+	}
+	return os.Chmod(dir, 0700)
+}
+
+// secureSnapshotFile rejects links and non-regular files before tightening
+// legacy snapshot permissions. The containing directory must already be
+// private, which prevents untrusted users from replacing the entry concurrently.
+func secureSnapshotFile(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return fmt.Errorf("snapshot path %q is not a regular file", path)
+	}
+	return os.Chmod(path, 0600)
+}
+
 // writeSnapshotFile writes sensitive snapshot data with owner-only permissions
 // and atomically replaces the destination after the complete payload is synced.
 func writeSnapshotFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	if err := os.Chmod(dir, 0700); err != nil {
+	if err := ensurePrivateSnapshotDir(dir); err != nil {
 		return err
 	}
 	temp, err := os.CreateTemp(dir, ".snapshot-*.tmp")
