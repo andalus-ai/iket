@@ -16,6 +16,9 @@ func compileBackends(service provider.Service, route config.RouterConfig, routeI
 	if len(route.Backends) == 0 {
 		return nil, nil
 	}
+	if len(route.Backends) > backendpool.MaxBackendCandidates {
+		return nil, fmt.Errorf("route %q has %d backends; maximum is %d", routeID, len(route.Backends), backendpool.MaxBackendCandidates)
+	}
 
 	compiled := make([]backendpool.Backend, 0, len(route.Backends))
 	seen := make(map[string]struct{}, len(route.Backends))
