@@ -10,6 +10,7 @@ import (
 
 	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
+	"github.com/bhangun/iket/pkg/logging"
 )
 
 func newBackendPoolTestPlugin(t *testing.T) *UpstreamProxyPlugin {
@@ -143,3 +144,75 @@ func TestUpstreamBackendsFromContextCopiesCandidates(t *testing.T) {
 	if configured[0].Endpoint != "http://a.internal" { t.Fatal("context candidates were not defensively copied") }
 }
 
+
+func TestExecuteUsesCompiledBackendCandidates(t *testing.T) {
+	var firstCalls, secondCalls atomic.Int32
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		firstCalls.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer first.Close()
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		secondCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("candidate selected"))
+	}))
+	defer second.Close()
+
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	if err := plugin.Initialize(map[string]interface{}{"enabled": true}); err != nil {
+		t.Fatalf("initialize proxy: %v", err)
+	}
+	defer func() { _ = plugin.Close() }()
+	plugin.healthPolicy = backendpool.HealthPolicy{FailureThreshold: 1, Cooldown: time.Minute, HalfOpenMaxRequests: 1, RecoverySuccessThreshold: 1}
+
+	ctx := engine.NewExecutionContext(context.Background(), "execute-backend-candidates", "", "route")
+	ctx.SetState("http_request", httptest.NewRequest(http.MethodGet, "/items", nil))
+	writer := httptest.NewRecorder()
+	ctx.SetState("http_response", http.ResponseWriter(writer))
+	ctx.SetState("compiled_route", struct{ Upstream string }{Upstream: "http://unused.internal"})
+	ctx.SetState("upstream_url", "http://unused.internal")
+	ctx.SetState("upstream_backends", []backendpool.Backend{
+		{ID: "first", Endpoint: first.URL, Weight: 1},
+		{ID: "second", Endpoint: second.URL, Weight: 1},
+	})
+
+	if err := plugin.Execute(ctx); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if firstCalls.Load() != 1 || secondCalls.Load() != 1 {
+		t.Fatalf("backend calls first=%d second=%d, want one each", firstCalls.Load(), secondCalls.Load())
+	}
+	if writer.Code != http.StatusOK || writer.Body.String() != "candidate selected" {
+		t.Fatalf("response = %d %q, want selected backend response", writer.Code, writer.Body.String())
+	}
+	if got, _ := ctx.GetState("upstream_backend_id"); got != "second" {
+		t.Fatalf("selected backend ID = %v, want second", got)
+	}
+}
+
+func TestInitializeConfiguresBackendHealthPolicy(t *testing.T) {
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	defer func() { _ = plugin.Close() }()
+	err := plugin.Initialize(map[string]interface{}{
+		"backend_health_failure_threshold": float64(5),
+		"backend_health_cooldown": "45s",
+		"backend_health_half_open_max_requests": float64(2),
+		"backend_health_recovery_success_threshold": float64(3),
+	})
+	if err != nil { t.Fatalf("Initialize: %v", err) }
+	if plugin.healthPolicy.FailureThreshold != 5 ||
+		plugin.healthPolicy.Cooldown != 45*time.Second ||
+		plugin.healthPolicy.HalfOpenMaxRequests != 2 ||
+		plugin.healthPolicy.RecoverySuccessThreshold != 3 {
+		t.Fatalf("unexpected backend health policy: %#v", plugin.healthPolicy)
+	}
+}
+
+func TestInitializeRejectsInvalidBackendHealthPolicy(t *testing.T) {
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	defer func() { _ = plugin.Close() }()
+	if err := plugin.Initialize(map[string]interface{}{"backend_health_failure_threshold": float64(0)}); err == nil {
+		t.Fatal("expected invalid backend health threshold to be rejected")
+	}
+}
