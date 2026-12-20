@@ -154,3 +154,16 @@ func TestApplyManagedCertificateCleanupRemovesOnlyPlannedOrphans(t *testing.T) {
 		t.Fatalf("newest valid unreferenced rollback generation must remain: %v", err)
 	}
 }
+
+func TestPlanManagedCertificateCleanupRejectsSymlinkedParentPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(home, ".iket")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	cfg := &CLIConfig{Contexts: map[string]Context{"prod": {ServerURL: "https://gateway.example"}}}
+	if _, err := planManagedCertificateCleanup("prod", cfg, 1, time.Now()); err == nil {
+		t.Fatal("expected symlinked managed parent directory to be rejected")
+	}
+}
