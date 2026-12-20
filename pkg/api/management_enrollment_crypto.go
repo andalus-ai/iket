@@ -59,7 +59,21 @@ func loadEnrollmentCA(tlsCfg config.TLSConfig) (*rsa.PrivateKey, *x509.Certifica
 		return nil, nil, nil, err
 	}
 
+	if !caCert.IsCA {
+		return nil, nil, nil, fmt.Errorf("configured client CA certificate is not a CA")
+	}
+	if caCert.KeyUsage != 0 && caCert.KeyUsage&x509.KeyUsageCertSign == 0 {
+		return nil, nil, nil, fmt.Errorf("configured client CA certificate is not permitted to sign certificates")
+	}
+	now := time.Now()
+	if now.Before(caCert.NotBefore) || !now.Before(caCert.NotAfter) {
+		return nil, nil, nil, fmt.Errorf("configured client CA certificate is not currently valid")
+	}
+
 	caKeyPath := filepath.Join(filepath.Dir(tlsCfg.ClientCAFile), "ca.key")
+	if err := secureSnapshotFile(caKeyPath); err != nil {
+		return nil, nil, nil, fmt.Errorf("secure enrollment CA private key: %w", err)
+	}
 	caKeyPEM, err := os.ReadFile(caKeyPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -71,9 +85,16 @@ func loadEnrollmentCA(tlsCfg config.TLSConfig) (*rsa.PrivateKey, *x509.Certifica
 	if keyBlock == nil {
 		return nil, nil, nil, fmt.Errorf("invalid ca private key")
 	}
+	if keyBlock.Type != "RSA PRIVATE KEY" {
+		return nil, nil, nil, fmt.Errorf("unsupported enrollment CA private key type %q", keyBlock.Type)
+	}
 	caKey, err := x509.ParsePKCS1PrivateKey(keyBlock.Bytes)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	caPublicKey, ok := caCert.PublicKey.(*rsa.PublicKey)
+	if !ok || caPublicKey.N.Cmp(caKey.N) != 0 || caPublicKey.E != caKey.E {
+		return nil, nil, nil, fmt.Errorf("enrollment CA certificate does not match ca.key")
 	}
 	return caKey, caCert, caPEM, nil
 }
