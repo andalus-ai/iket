@@ -52,16 +52,20 @@ func initServerCmd(rootCmd *cobra.Command) {
 			selectedSystemdName := normalizeSystemdName(systemdName, selectedMode)
 			layout := newServerScaffoldLayout(rootDir, selectedSystemdName)
 
-			resolvedAdminPassword, err := resolveScaffoldAdminPassword(adminPassword, cmd.Flags().Changed("admin-password"))
+			options, err := resolveServerScaffoldOptions(serverScaffoldOptions{
+				imageName:     imageName,
+				adminPassword: adminPassword,
+				httpPort:      httpPort,
+				httpsPort:     httpsPort,
+				enrollmentPort: enrollmentPort,
+				timezone:      timezone,
+				currentUID:    currentUID,
+				currentGID:    currentGID,
+				withEnv:       withEnv,
+				withSystemd:   withSystemd,
+			}, selectedMode, cmd.Flags().Changed("admin-password"))
 			if err != nil {
 				return err
-			}
-			databasePassword := ""
-			if selectedMode == "docker" && withEnv {
-				databasePassword, err = generateScaffoldSecret()
-				if err != nil {
-					return fmt.Errorf("generate database password: %w", err)
-				}
 			}
 
 			if err := prepareServerScaffold(layout, selectedMode, withEnv, withSystemd, forceOverwrite); err != nil {
