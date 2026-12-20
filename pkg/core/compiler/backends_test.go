@@ -6,6 +6,7 @@ import (
 
 	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/backendpool"
+	"github.com/bhangun/iket/pkg/core/provider"
 )
 
 func TestCompileBackendsPreservesStableIDsAndWeights(t *testing.T) {
@@ -102,5 +103,51 @@ func TestCompileBackendsRejectsOversizedCandidateSet(t *testing.T) {
 	route := config.RouterConfig{Backends: backends}
 	if _, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items"); err == nil {
 		t.Fatalf("expected more than %d backend candidates to be rejected", backendpool.MaxBackendCandidates)
+	}
+}
+
+func TestRouteValidatorRejectsBackendIDReusedForDifferentEndpoint(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{
+			{Services: []config.Service{{
+				Name: "catalog", Host: "http://catalog.internal",
+				Routes: []config.RouterConfig{{Path: "/items", Methods: []string{"GET"}, Backends: []config.Backend{{
+					ID: "shared-primary", Host: "http://catalog-a.internal",
+				}}}},
+			}}},
+			{Services: []config.Service{{
+				Name: "orders", Host: "http://orders.internal",
+				Routes: []config.RouterConfig{{Path: "/orders", Methods: []string{"GET"}, Backends: []config.Backend{{
+					ID: "shared-primary", Host: "http://orders-a.internal",
+				}}}},
+			}}},
+		},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err == nil {
+		t.Fatal("expected backend ID reused for a different endpoint to be rejected")
+	}
+}
+
+func TestRouteValidatorAllowsBackendIDSharedForSameEndpoint(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{
+			{Services: []config.Service{{
+				Name: "catalog", Host: "http://catalog.internal",
+				Routes: []config.RouterConfig{{Path: "/items", Methods: []string{"GET"}, Backends: []config.Backend{{
+					ID: "shared-primary", Host: "http://catalog-a.internal",
+				}}}},
+			}}},
+			{Services: []config.Service{{
+				Name: "catalog-admin", Host: "http://catalog-admin.internal",
+				Routes: []config.RouterConfig{{Path: "/admin/items", Methods: []string{"GET"}, Backends: []config.Backend{{
+					ID: "shared-primary", Host: "http://catalog-a.internal",
+				}}}},
+			}}},
+		},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err != nil {
+		t.Fatalf("same backend identity and endpoint should be shareable across routes: %v", err)
 	}
 }
