@@ -101,3 +101,12 @@ Avoid:
 - Continue closing remaining plugins after an individual cleanup error and aggregate errors with plugin names.
 - If request draining times out, force-close ordinary server connections but do not invoke plugin cleanup while active work may still use plugin resources.
 - Plugin cleanup must be idempotent, safe after partial initialization, and use bounded cancellation/join behavior for owned background workers.
+
+## Managed certificate generation invariant
+
+- Write replacement managed client identities into a fresh private staging directory; never overwrite the active certificate/key files in place.
+- Validate CA constraints/signing usage, client certificate validity and client-auth chain, and certificate/private-key matching before publishing a generation.
+- Publish a completed generation with same-filesystem atomic rename; store context paths only after the staged identity authenticates successfully.
+- Preserve prior generations for rollback. Do not delete generations without checking all context references.
+- This lifecycle does not imply gateway-side revocation, server certificate rotation, or CA trust-overlap support.
+

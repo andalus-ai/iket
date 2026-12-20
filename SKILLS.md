@@ -292,3 +292,13 @@ Checklist:
 - Use the registry's non-creating instance lookup during scrapes; metrics reads must not instantiate plugins.
 - Treat transport counters as plugin-instance-local cumulative observations and keep exported counters monotonic across instance replacement.
 - Do not claim exact idle/active connection pool occupancy; `net/http.Transport` does not expose it.
+
+### Managed client certificate generation and activation
+
+- Write replacement client identities into a fresh staging directory; do not overwrite active key/certificate files.
+- Validate CA constraints and signing usage, leaf validity, client-auth chain, and private-key pairing before atomic generation publication.
+- Authenticate the staged identity to the target gateway before updating the CLI context configuration.
+- On failed verification or config persistence, discard only the newly staged generation; preserve prior generations.
+- Never implement automatic generation cleanup until references from all CLI contexts are checked.
+- Keep local rotation claims separate from gateway-side revocation and CA/server trust rotation.
+

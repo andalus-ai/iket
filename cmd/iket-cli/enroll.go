@@ -181,11 +181,13 @@ func initEnrollCmd(rootCmd *cobra.Command) {
 				KeyFile:    installed.KeyFile,
 				SkipVerify: false,
 			}
-			if err := saveContextEntry(useContextName, ctx, useActivate); err != nil {
-				return err
-			}
 			if err := verifyCLIContext(ctx); err != nil {
-				return fmt.Errorf("enrollment succeeded but gateway verification failed: %w", err)
+				discardStagedManagedContextCerts(useContextName, ctx)
+				return fmt.Errorf("enrollment succeeded but the staged client identity could not authenticate to the gateway: %w", err)
+			}
+			if err := saveContextEntry(useContextName, ctx, useActivate); err != nil {
+				discardStagedManagedContextCerts(useContextName, ctx)
+				return err
 			}
 
 			fmt.Printf("Enrolled context %q\n", useContextName)
