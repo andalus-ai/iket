@@ -45,7 +45,9 @@ The active upstream proxy consumes `upstream_backends` when present:
 - Smooth weighted round-robin selects among candidates whose health permits can
   be acquired. Open circuits and exhausted half-open permits are excluded.
 - A final 5xx response or transport failure marks that backend as failed and
-  allows the proxy to try another eligible candidate. Each candidate response
+  allows the proxy to try another eligible candidate only for idempotent HTTP
+  methods with a replayable body (or no body). POST/PATCH and one-shot request
+  bodies are never replayed across backends. Each candidate response
   is buffered before it is exposed, so intermediate failures are not sent to
   the client.
 - If every candidate is circuit-open, the gateway returns `503 Service
