@@ -24,7 +24,9 @@ services:
 - Each backend in a multi-backend route must have a unique, explicit `id`.
 - Each backend must provide its own `host` endpoint.
 - IDs are logical identities. Do not derive them from hostnames or URLs; endpoint
-  rotation must not reset backend health or selection state.
+  rotation must not reset backend health or selection state. IDs are unique
+  across distinct backend endpoints in the compiled gateway; reusing an ID for
+  the same endpoint across routes intentionally shares health and scheduling state.
 - A zero or omitted weight defaults to 1. Negative weights are rejected.
 - A route is limited to 128 backend candidates to bound selection, health-permit
   acquisition, and failover work on the request path.
