@@ -12,8 +12,8 @@ import (
 )
 
 // upstreamBackendsFromContext reads the typed backend handoff published by
-// runtime middleware. A missing or incompatible value preserves single-host
-// routing; an explicitly empty candidate set is not treated as a pool.
+// runtime middleware. Missing state preserves single-host routing; malformed
+// or empty published state is rejected rather than silently bypassing the pool.
 func upstreamBackendsFromContext(ctx *engine.ExecutionContext) ([]backendpool.Backend, bool, error) {
 	if ctx == nil {
 		return nil, false, nil
@@ -186,7 +186,6 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 			continue
 		}
 
-		
 		if buffered.responseStatus() != http.StatusSwitchingProtocols {
 			if err := buffered.commit(); err != nil {
 				return selected.Endpoint, fmt.Errorf("commit backend response: %w", err)
