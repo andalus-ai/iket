@@ -295,3 +295,34 @@ func TestProxyBackendCandidatesFailOverOnTransportFailure(t *testing.T) {
 		t.Fatalf("response = %d %q, want recovered backend response", writer.Code, writer.Body.String())
 	}
 }
+
+func TestProxyBackendCandidatesDoNotFailOverAfterResponseStreamingStarts(t *testing.T) {
+	var firstCalls, secondCalls atomic.Int32
+	payload := strings.Repeat("x", maxRetryResponseBufferBytes+128)
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		firstCalls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer first.Close()
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		secondCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer second.Close()
+
+	plugin := newBackendPoolTestPlugin(t)
+	ctx := engine.NewExecutionContext(context.Background(), "backend-stream-no-failover", "", "route")
+	writer := httptest.NewRecorder()
+	_, err := plugin.proxyBackendCandidates(ctx, writer, httptest.NewRequest(http.MethodGet, "/items", nil), []backendpool.Backend{
+		{ID: "backend-a", Endpoint: first.URL, Weight: 1},
+		{ID: "backend-b", Endpoint: second.URL, Weight: 1},
+	})
+	if err != nil { t.Fatalf("proxyBackendCandidates: %v", err) }
+	if firstCalls.Load() != 1 || secondCalls.Load() != 0 {
+		t.Fatalf("backend calls first=%d second=%d; committed response must disable failover", firstCalls.Load(), secondCalls.Load())
+	}
+	if writer.Code != http.StatusServiceUnavailable || writer.Body.String() != payload {
+		t.Fatalf("streamed response was changed: status=%d bytes=%d", writer.Code, writer.Body.Len())
+	}
+}
