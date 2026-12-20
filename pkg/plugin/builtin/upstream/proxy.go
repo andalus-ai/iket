@@ -298,7 +298,9 @@ func (p *UpstreamProxyPlugin) Execute(ctx *engine.ExecutionContext) error {
 	startTime := time.Now()
 	var upstream string
 	var err error
-	if candidates, ok := upstreamBackendsFromContext(ctx); ok {
+	if candidates, present, candidatesErr := upstreamBackendsFromContext(ctx); candidatesErr != nil {
+		err = candidatesErr
+	} else if present {
 		upstream, err = p.proxyBackendCandidates(ctx, w, httpReq, candidates)
 	} else {
 		upstream = upstreamURLFromContext(ctx, route)
