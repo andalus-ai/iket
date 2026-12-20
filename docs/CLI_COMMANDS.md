@@ -25,6 +25,8 @@ Manage different environment profiles (Local, Docker, Staging, Production).
 | `iket context use <name>` | Switch the active environment. |
 | `iket context test [name]` | Verify that a context's cert files exist and that the gateway is reachable. |
 | `iket context cert-status [name]` | Inspect the local CA and client certificate chain, key-pair match, validity dates, and 30-day expiry warning window. |
+| `iket context cert-generations [name]` | List retained managed certificate generations, local validity, and every saved context that references each generation. |
+| `iket context cert-rollback <name> <generation>` | Validate a retained generation and authenticate it to the gateway before activating it for the selected context. |
 | `iket context add <name>` | Manually add a context with `--url`, `--ca`, `--cert`, or `--cert-dir`. |
 | `iket context delete <name>` | Remove a context profile. |
 | `iket simulate <url-or-path>` | Simulate route matching and upstream path rewriting without calling the upstream service, using either the active context or `--config` / `--services` local files. |
