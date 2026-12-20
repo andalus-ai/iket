@@ -47,9 +47,10 @@ The active upstream proxy consumes `upstream_backends` when present:
 - A final 5xx response or transport failure marks that backend as failed and
   allows the proxy to try another eligible candidate only for idempotent HTTP
   methods with a replayable body (or no body). POST/PATCH and one-shot request
-  bodies are never replayed across backends. Each candidate response
-  is buffered before it is exposed, so intermediate failures are not sent to
-  the client.
+  bodies are never replayed across backends. Each candidate response is
+  buffered up to 64 KiB before it is exposed, so small intermediate failures
+  are not sent to the client. Larger or flushed responses are committed and
+  disable failover to avoid retaining unbounded response bodies.
 - If every candidate is circuit-open, the gateway returns `503 Service
   Unavailable` with `Retry-After: 1`. If all candidates were attempted and
   failed, the final backend response is returned.
