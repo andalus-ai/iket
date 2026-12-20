@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"io"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -214,5 +216,41 @@ func TestInitializeRejectsInvalidBackendHealthPolicy(t *testing.T) {
 	defer func() { _ = plugin.Close() }()
 	if err := plugin.Initialize(map[string]interface{}{"backend_health_failure_threshold": float64(0)}); err == nil {
 		t.Fatal("expected invalid backend health threshold to be rejected")
+	}
+}
+
+func TestProxyBackendCandidatesDoNotFailOverNonIdempotentRequests(t *testing.T) {
+	var firstCalls, secondCalls atomic.Int32
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		firstCalls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer first.Close()
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		secondCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer second.Close()
+
+	plugin := newBackendPoolTestPlugin(t)
+	ctx := engine.NewExecutionContext(context.Background(), "backend-post-no-failover", "", "route")
+	writer := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/items", strings.NewReader("side effect"))
+	request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("side effect")), nil
+	}
+	backends := []backendpool.Backend{
+		{ID: "backend-a", Endpoint: first.URL, Weight: 1},
+		{ID: "backend-b", Endpoint: second.URL, Weight: 1},
+	}
+
+	selected, err := plugin.proxyBackendCandidates(ctx, writer, request, backends)
+	if err != nil { t.Fatalf("proxyBackendCandidates: %v", err) }
+	if selected != first.URL { t.Fatalf("selected endpoint = %q, want first backend %q", selected, first.URL) }
+	if firstCalls.Load() != 1 || secondCalls.Load() != 0 {
+		t.Fatalf("backend calls first=%d second=%d, non-idempotent POST must not fail over", firstCalls.Load(), secondCalls.Load())
+	}
+	if writer.Code != http.StatusServiceUnavailable {
+		t.Fatalf("response status = %d, want 503 from first backend", writer.Code)
 	}
 }
