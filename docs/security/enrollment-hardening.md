@@ -72,6 +72,15 @@ Enrollment records are stored under Iket's configured enrollment-token
 directory with restrictive directory and file permissions. The one-time claim
 is durable across process restarts.
 
+Enrollment token IDs are fixed-length lowercase hexadecimal values generated
+by the server. The parser and every storage operation validate this format
+before constructing a filesystem path. Token records are written atomically
+with owner-only file permissions inside an owner-only directory. Existing
+record files are permission-hardened before reading; symlink and non-regular
+record files are rejected (or skipped during inventory), and a record's
+embedded ID must match its filename. These checks protect local token storage;
+they do not replace the shared-filesystem atomic-rename requirement above.
+
 For multiple gateway replicas, all replicas handling the same token must use
 the same shared filesystem, and that filesystem must provide atomic same-volume
 rename semantics. Separate local or ephemeral token directories do not provide

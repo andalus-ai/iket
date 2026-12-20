@@ -23,7 +23,7 @@ import (
 
 func parseEnrollmentToken(token string) (string, string, error) {
 	parts := strings.SplitN(strings.TrimSpace(token), ".", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+	if len(parts) != 2 || !validEnrollmentTokenID(parts[0]) || parts[1] == "" {
 		return "", "", coreerrors.New(coreerrors.CodeEnrollmentTokenInvalid, "Invalid enrollment token")
 	}
 	return parts[0], parts[1], nil

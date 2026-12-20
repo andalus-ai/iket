@@ -265,7 +265,7 @@ func TestEnrollmentEndpointsReturnManagedErrorWhenConfigUnavailable(t *testing.T
 		logger:  logging.NewLogger(false),
 	}
 	tokenRecord := enrollmentTokenRecord{
-		ID:        "tok",
+		ID:        "0123456789ab",
 		Name:      "iket",
 		TokenHash: hashEnrollmentSecret("secret"),
 		CreatedAt: time.Now().UTC(),
@@ -288,7 +288,7 @@ func TestEnrollmentEndpointsReturnManagedErrorWhenConfigUnavailable(t *testing.T
 		{
 			name:    "redeem token",
 			handler: api.enrollClientCertificate,
-			request: httptest.NewRequest(http.MethodPost, "/api/v1/enrollment/certificates", strings.NewReader(`{"token":"tok.secret","csr_pem":"not-a-csr"}`)),
+			request: httptest.NewRequest(http.MethodPost, "/api/v1/enrollment/certificates", strings.NewReader(`{"token":"0123456789ab.secret","csr_pem":"not-a-csr"}`)),
 		},
 		{
 			name:    "list tokens",
