@@ -57,7 +57,7 @@ func initContextCertificateCleanupCmd(contextCmd *cobra.Command) {
 			}
 
 			removed, err := applyManagedCertificateCleanup(name, plan)
-			writeCertificateCleanupPlan(cmd, plan, true)
+			writeCertificateCleanupPlan(cmd, plan, false)
 			fmt.Fprintf(cmd.OutOrStdout(), "Removed %d managed certificate generation(s).\n", removed)
 			return err
 		},
