@@ -204,12 +204,31 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
+	backendFailureThreshold, err := configuredPoolLimit(config, "backend_health_failure_threshold", p.healthPolicy.FailureThreshold, 1, 1000)
+	if err != nil { return err }
+	backendHalfOpenMax, err := configuredPoolLimit(config, "backend_health_half_open_max_requests", p.healthPolicy.HalfOpenMaxRequests, 1, 1000)
+	if err != nil { return err }
+	backendRecoveryThreshold, err := configuredPoolLimit(config, "backend_health_recovery_success_threshold", p.healthPolicy.RecoverySuccessThreshold, 1, 1000)
+	if err != nil { return err }
+	backendCooldown := p.healthPolicy.Cooldown
+	if value, ok := config["backend_health_cooldown"]; ok {
+		backendCooldown, err = parseProxyDuration(value, false)
+		if err != nil || backendCooldown <= 0 {
+			return fmt.Errorf("invalid upstream proxy backend_health_cooldown: must be a positive duration")
+		}
+	}
 	idleConnTimeout := p.idleConnTimeout
 	if value, ok := config["idle_conn_timeout"]; ok {
 		idleConnTimeout, err = parseProxyDuration(value, true)
 		if err != nil {
 			return fmt.Errorf("invalid upstream proxy idle_conn_timeout: %w", err)
 		}
+	}
+	p.healthPolicy = backendpool.HealthPolicy{
+		FailureThreshold: backendFailureThreshold,
+		Cooldown: backendCooldown,
+		HalfOpenMaxRequests: backendHalfOpenMax,
+		RecoverySuccessThreshold: backendRecoveryThreshold,
 	}
 	p.maxIdleConns = maxIdleConns
 	p.maxIdleConnsPerHost = maxIdleConnsPerHost
@@ -596,6 +615,10 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"max_in_flight_per_host": p.maxInFlightPerHost,
 		"idle_conn_timeout":       p.idleConnTimeout.String(),
 		"max_retries":             p.maxRetries,
+		"backend_health_failure_threshold": p.healthPolicy.FailureThreshold,
+		"backend_health_cooldown": p.healthPolicy.Cooldown.String(),
+		"backend_health_half_open_max_requests": p.healthPolicy.HalfOpenMaxRequests,
+		"backend_health_recovery_success_threshold": p.healthPolicy.RecoverySuccessThreshold,
 		"request_timeout":         p.requestTimeout.String(),
 		"connect_timeout":         p.connectTimeout.String(),
 		"tls_handshake_timeout":   p.tlsHandshakeTimeout.String(),
