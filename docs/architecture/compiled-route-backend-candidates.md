@@ -26,6 +26,8 @@ services:
 - IDs are logical identities. Do not derive them from hostnames or URLs; endpoint
   rotation must not reset backend health or selection state.
 - A zero or omitted weight defaults to 1. Negative weights are rejected.
+- A route is limited to 128 backend candidates to bound selection, health-permit
+  acquisition, and failover work on the request path.
 - A service-wide `host` remains required by the current runtime as the
   compatibility upstream; routes without candidates continue to use it.
 - A single configured backend may omit its ID and host to use a deterministic
