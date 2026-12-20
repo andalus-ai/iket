@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/bhangun/iket/pkg/config"
@@ -87,5 +88,19 @@ func TestRoutesEqualDetectsBackendConfigurationChanges(t *testing.T) {
 	}
 	if compiler.routesEqual(base, changed) {
 		t.Fatal("backend weight change must be detected during configuration reload")
+	}
+}
+
+func TestCompileBackendsRejectsOversizedCandidateSet(t *testing.T) {
+	backends := make([]config.Backend, backendpool.MaxBackendCandidates+1)
+	for i := range backends {
+		backends[i] = config.Backend{
+			ID: fmt.Sprintf("backend-%d", i),
+			Host: fmt.Sprintf("http://backend-%d.internal", i),
+		}
+	}
+	route := config.RouterConfig{Backends: backends}
+	if _, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items"); err == nil {
+		t.Fatalf("expected more than %d backend candidates to be rejected", backendpool.MaxBackendCandidates)
 	}
 }
