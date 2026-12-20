@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const MaxBackendCandidates = 128
+
 var (
 	ErrNoBackends = errors.New("backend pool has no eligible backends")
 	ErrInvalidBackend = errors.New("invalid backend descriptor")
@@ -25,6 +27,9 @@ type Selector interface { Select(backends []Backend) (Backend, error) }
 
 func validate(backends []Backend) ([]Backend, error) {
 	if len(backends) == 0 { return nil, ErrNoBackends }
+	if len(backends) > MaxBackendCandidates {
+		return nil, fmt.Errorf("%w: candidate count %d exceeds maximum %d", ErrInvalidBackend, len(backends), MaxBackendCandidates)
+	}
 	candidates := make([]Backend, len(backends))
 	seen := make(map[string]struct{}, len(backends))
 	for i, backend := range backends {
