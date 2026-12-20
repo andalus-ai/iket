@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// MaxBackendCandidates bounds per-route selection and health-permit work.
 const MaxBackendCandidates = 128
 
 var (
