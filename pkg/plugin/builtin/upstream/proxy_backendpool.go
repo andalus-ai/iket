@@ -71,6 +71,39 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	var lastErr error
 	attempted := false
 
+	// Upgrades hijack the underlying connection and cannot be buffered for
+	// response-based failover. Select one healthy backend and preserve the
+	// existing WebSocket/HTTP upgrade path.
+	if request.Header.Get("Upgrade") != "" {
+		selected, permit, err := p.acquireSelectedBackend(remaining, selector, registry, policy)
+		if err != nil {
+			return "", err
+		}
+		if permit == nil {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "no healthy upstream backend is available", http.StatusServiceUnavailable)
+			ctx.SetState("upstream_status", http.StatusServiceUnavailable)
+			ctx.SetState("upstream_health_unavailable", true)
+			return "", nil
+		}
+		attemptContext := &engine.ExecutionContext{Context: ctx.Context, RequestID: ctx.RequestID, RouteID: ctx.RouteID}
+		err = p.proxyRequest(attemptContext, w, request, endpoints[selected.ID])
+		statusValue, _ := attemptContext.GetState("upstream_status")
+		status, _ := statusValue.(int)
+		transportFailed, _ := attemptContext.GetState("upstream_transport_error")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			_, _ = permit.Release()
+		} else if err != nil || transportFailed == true || status >= http.StatusInternalServerError {
+			_, _ = permit.Failure()
+		} else {
+			_, _ = permit.Success()
+		}
+		ctx.SetState("upstream_status", status)
+		ctx.SetState("upstream_transport_error", transportFailed == true || err != nil)
+		ctx.SetState("upstream_backend_id", selected.ID)
+		return selected.Endpoint, err
+	}
+
 	for len(remaining) > 0 {
 		eligible := make([]backendpool.Backend, 0, len(remaining))
 		permits := make(map[string]*backendpool.HealthPermit, len(remaining))
@@ -190,4 +223,39 @@ func removeBackend(backends []backendpool.Backend, backendID string) []backendpo
 		}
 	}
 	return remaining
+}
+
+// acquireSelectedBackend acquires permits for every eligible candidate, lets
+// the configured selector choose among them, and releases all unused permits.
+func (p *UpstreamProxyPlugin) acquireSelectedBackend(
+	backends []backendpool.Backend,
+	selector backendpool.Selector,
+	registry *backendpool.HealthRegistry,
+	policy backendpool.HealthPolicy,
+) (backendpool.Backend, *backendpool.HealthPermit, error) {
+	eligible := make([]backendpool.Backend, 0, len(backends))
+	permits := make(map[string]*backendpool.HealthPermit, len(backends))
+	for _, backend := range backends {
+		permit, _, err := registry.AcquirePermit(backend.ID, policy)
+		if err != nil {
+			for _, acquired := range permits { _, _ = acquired.Release() }
+			return backendpool.Backend{}, nil, fmt.Errorf("acquire health permit for backend %q: %w", backend.ID, err)
+		}
+		if permit != nil {
+			eligible = append(eligible, backend)
+			permits[backend.ID] = permit
+		}
+	}
+	if len(eligible) == 0 {
+		return backendpool.Backend{}, nil, nil
+	}
+	selected, err := selector.Select(eligible)
+	if err != nil {
+		for _, permit := range permits { _, _ = permit.Release() }
+		return backendpool.Backend{}, nil, fmt.Errorf("select upstream backend: %w", err)
+	}
+	for id, permit := range permits {
+		if id != selected.ID { _, _ = permit.Release() }
+	}
+	return selected, permits[selected.ID], nil
 }
