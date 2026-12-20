@@ -72,20 +72,6 @@ func initServerCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
-			options := serverScaffoldOptions{
-				imageName: imageName,
-				adminPassword: resolvedAdminPassword,
-				databasePassword: databasePassword,
-				httpPort: httpPort,
-				httpsPort: httpsPort,
-				enrollmentPort: enrollmentPort,
-				timezone: timezone,
-				currentUID: currentUID,
-				currentGID: currentGID,
-				withEnv: withEnv,
-				withSystemd: withSystemd,
-			}
-
 			switch selectedMode {
 			case "docker":
 				return writeDockerScaffold(layout, options)
