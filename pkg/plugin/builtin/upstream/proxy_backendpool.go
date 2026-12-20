@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
@@ -51,7 +52,16 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	allowFailover := retrySafeMethod(request.Method) &&
 		(request.Body == nil || request.Body == http.NoBody || request.GetBody != nil)
 	endpoints := make(map[string]*url.URL, len(remaining))
+	seenIDs := make(map[string]struct{}, len(remaining))
 	for _, backend := range remaining {
+		backend.ID = strings.TrimSpace(backend.ID)
+		if backend.ID == "" || backend.Weight < 0 {
+			return "", fmt.Errorf("%w: backend ID is required and weight must not be negative", backendpool.ErrInvalidBackend)
+		}
+		if _, exists := seenIDs[backend.ID]; exists {
+			return "", fmt.Errorf("%w: duplicate backend ID %q", backendpool.ErrInvalidBackend, backend.ID)
+		}
+		seenIDs[backend.ID] = struct{}{}
 		parsed, err := url.Parse(backend.Endpoint)
 		if err != nil || parsed == nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 			return "", fmt.Errorf("backend %q has invalid HTTP endpoint %q", backend.ID, backend.Endpoint)
