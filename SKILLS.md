@@ -302,3 +302,14 @@ Checklist:
 - Never implement automatic generation cleanup until references from all CLI contexts are checked.
 - Keep local rotation claims separate from gateway-side revocation and CA/server trust rotation.
 
+
+
+### Managed certificate rollback and retention
+
+- Use `iket context cert-generations [name]` to inspect retained versions and cross-context references.
+- Accept only generated version IDs matching `v-<32 lowercase hexadecimal characters>`; never join unchecked CLI input into a path.
+- Reject symlinked/non-regular generation files and require private-key mode `0600`.
+- Validate CA constraints, client-auth chain, certificate validity, and key-pair matching before gateway verification.
+- Verify the candidate identity against the selected context's gateway before mutating the config; preserve all non-certificate context settings.
+- Test failed verification leaves the context unchanged, successful rollback changes only certificate paths, and references include all contexts.
+- Do not add deletion/garbage collection until reference-aware cleanup can protect every context.

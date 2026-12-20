@@ -110,3 +110,13 @@ Avoid:
 - Preserve prior generations for rollback. Do not delete generations without checking all context references.
 - This lifecycle does not imply gateway-side revocation, server certificate rotation, or CA trust-overlap support.
 
+
+
+## Managed certificate rollback and retention
+
+- Keep generation identifiers strictly validated before constructing filesystem paths; never accept arbitrary relative paths from CLI arguments.
+- Reject generation directories and certificate/key files that are symlinks or non-regular files; require managed private keys to remain mode `0600`.
+- Validate the complete local identity and authenticate it to the context's configured gateway before changing any saved context fields.
+- On verification failure, leave the entire context entry unchanged, including its server URL, strictness, and active-context selection.
+- Inventory references across every saved CLI context before any future cleanup; a partial CA/cert/key reference is still a reference and must prevent deletion.
+- Treat inventory as diagnostic only. Do not delete generations or imply local inspection proves server-side revocation/trust.

@@ -25,6 +25,8 @@ Manage different environment profiles (Local, Docker, Staging, Production).
 | `iket context use <name>` | Switch the active environment. |
 | `iket context test [name]` | Verify that a context's cert files exist and that the gateway is reachable. |
 | `iket context cert-status [name]` | Inspect the local CA and client certificate chain, key-pair match, validity dates, and 30-day expiry warning window. |
+| `iket context cert-generations [name]` | List retained managed certificate generations, local validity, and every saved context that references each generation. |
+| `iket context cert-rollback <name> <generation>` | Validate a retained generation and authenticate it to the gateway before activating it for the selected context. |
 | `iket context add <name>` | Manually add a context with `--url`, `--ca`, `--cert`, or `--cert-dir`. |
 | `iket context delete <name>` | Remove a context profile. |
 | `iket simulate <url-or-path>` | Simulate route matching and upstream path rewriting without calling the upstream service, using either the active context or `--config` / `--services` local files. |
@@ -273,7 +275,7 @@ Strict mode is enabled per saved CLI context with `iket context add <name> --str
 
 - **Confirmation:** Commands not on the safe list prompt for a manual `y/N` confirmation.
 - **Revision label:** Strict-mode mutations generally require `--label`.
-- **High-impact metadata:** The current classifier additionally requires `--note` and `--change-ref` for selected destructive operations (including selected deletes, disables, client credential/metadata changes, backup/revision restore) and replacement operations such as `config apply --replace`, `service apply --replace`, replacement proposals, and `push --strategy replace`.
+- **High-impact metadata:** The current classifier additionally requires `--note` and `--change-ref` for selected destructive operations (including selected deletes, disables, client credential/metadata changes, certificate-generation rollback, backup/revision restore) and replacement operations such as `config apply --replace`, `service apply --replace`, replacement proposals, and `push --strategy replace`.
 - **Preview:** `--dry-run` is a global flag consumed by supported mutation commands. It suppresses revision-metadata requirements for those previewed operations; it does not make an unsupported command previewable.
 - **Automation override:** Global `--force` / `-f` bypasses strict-mode confirmation and its metadata gate.
 

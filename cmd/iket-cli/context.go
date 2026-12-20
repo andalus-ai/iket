@@ -17,6 +17,8 @@ func initContextCmd(rootCmd *cobra.Command) {
 		Short:   "Manage CLI contexts (server profiles)",
 	}
 
+	initContextCertificateGenerationCmd(contextCmd)
+
 	// List contexts
 	listCmd := &cobra.Command{
 		Use:   "list",
