@@ -10,7 +10,6 @@ import (
 
 	"github.com/bhangun/iket/pkg/core/backendpool"
 	"github.com/bhangun/iket/pkg/core/engine"
-	"github.com/bhangun/iket/pkg/logging"
 )
 
 func newBackendPoolTestPlugin(t *testing.T) *UpstreamProxyPlugin {
@@ -143,4 +142,3 @@ func TestUpstreamBackendsFromContextCopiesCandidates(t *testing.T) {
 	if configured[0].Endpoint != "http://a.internal" { t.Fatal("context candidates were not defensively copied") }
 }
 
-var _ = logging.NewLogger
