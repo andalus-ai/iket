@@ -94,6 +94,13 @@ not treat CORS as a rate limit or authentication mechanism.
 
 ## Audit events and secrets
 
+The locally managed enrollment CA private key is read only after its file is
+verified as a regular non-symlink file and its permissions are tightened to
+owner-only (`0600`). Iket also verifies that the configured certificate is a
+currently valid CA certificate, that any declared key usage permits certificate
+signing, and that the RSA private key matches the CA certificate public key.
+Enrollment fails closed when these checks do not pass.
+
 Structured events include token ID, event outcome/reason, client IP, and
 client certificate common name where applicable. The raw token, token secret,
 private CA key, and request Authorization data must never be logged. The
