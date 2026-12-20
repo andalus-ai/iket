@@ -170,7 +170,7 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		}
 
 		failed := proxyErr != nil || transportFailed == true || admissionRejected == true || status >= http.StatusInternalServerError
-		if failed && allowFailover && len(remaining) > 0 {
+		if failed && allowFailover && len(remaining) > 0 && !buffered.overflow && !buffered.committed {
 			lastWriter = buffered
 			lastTransportFailure = transportFailed == true || proxyErr != nil
 			continue
