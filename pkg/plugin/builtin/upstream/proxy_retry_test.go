@@ -326,6 +326,15 @@ func TestRetryResponseWriterPreservesHijackForProtocolUpgrade(t *testing.T) {
 	if got := destination.header.Get("Upgrade"); got != "" {
 		t.Fatalf("expected upgrade response headers not to be committed through the ordinary writer, got %q", got)
 	}
+	if got := writer.responseStatus(); got != http.StatusSwitchingProtocols {
+		t.Fatalf("hijacked response status = %d, want 101", got)
+	}
+	if err := writer.commit(); err != nil {
+		t.Fatalf("commit after hijack: %v", err)
+	}
+	if destination.status != 0 {
+		t.Fatalf("commit after hijack wrote ordinary HTTP status %d", destination.status)
+	}
 }
 
 func TestRetryResponseWriterHijackFailsWhenUnsupported(t *testing.T) {
