@@ -68,7 +68,7 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 
 	var lastWriter *retryResponseWriter
 	var lastBackend string
-	var lastErr error
+	lastTransportFailure := false
 	attempted := false
 
 	// Upgrades hijack the underlying connection and cannot be buffered for
@@ -165,7 +165,6 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 			http.Error(buffered, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
 			status = http.StatusBadGateway
 			transportFailed = true
-			lastErr = nil // The gateway-owned 502 is a completed HTTP outcome.
 		}
 
 		if proxyErr != nil && (errors.Is(proxyErr, context.Canceled) || errors.Is(proxyErr, context.DeadlineExceeded)) {
@@ -183,7 +182,7 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		failed := proxyErr != nil || transportFailed == true || admissionRejected == true || status >= http.StatusInternalServerError
 		if failed && len(remaining) > 0 {
 			lastWriter = buffered
-			lastErr = nil
+			lastTransportFailure = transportFailed == true || proxyErr != nil
 			continue
 		}
 
@@ -210,8 +209,8 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 		}
 		ctx.SetState("upstream_status", lastWriter.responseStatus())
 		ctx.SetState("upstream_backend_id", lastBackend)
-		ctx.SetState("upstream_transport_error", lastErr != nil)
-		return lastBackend, lastErr
+		ctx.SetState("upstream_transport_error", lastTransportFailure)
+		return lastBackend, nil
 	}
 
 	w.Header().Set("Retry-After", "1")
