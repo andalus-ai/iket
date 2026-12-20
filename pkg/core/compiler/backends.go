@@ -3,6 +3,7 @@ package compiler
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/backendpool"
@@ -48,9 +49,51 @@ func compileBackends(service provider.Service, route config.RouterConfig, routeI
 		if weight == 0 {
 			weight = 1
 		}
+		policy, err := compileBackendHealthPolicy(configured)
+		if err != nil {
+			return nil, fmt.Errorf("route %q backend %q health policy: %w", routeID, id, err)
+		}
 		compiled = append(compiled, backendpool.Backend{
-			ID: id, Endpoint: endpoint, Weight: weight,
+			ID: id, Endpoint: endpoint, Weight: weight, HealthPolicy: policy,
 		})
 	}
 	return compiled, nil
+}
+
+
+// compileBackendHealthPolicy converts explicitly configured per-backend circuit
+// settings into optional overrides. Zero values inherit plugin-level defaults.
+func compileBackendHealthPolicy(configured config.Backend) (*backendpool.HealthPolicyOverride, error) {
+	override := &backendpool.HealthPolicyOverride{}
+	hasOverride := false
+	if configured.FailureThreshold < 0 || configured.HalfOpenMaxRequests < 0 || configured.RecoverySuccessThreshold < 0 {
+		return nil, fmt.Errorf("health policy integer values must not be negative")
+	}
+	if configured.FailureThreshold > 0 {
+		value := configured.FailureThreshold
+		override.FailureThreshold = &value
+		hasOverride = true
+	}
+	if configured.HalfOpenMaxRequests > 0 {
+		value := configured.HalfOpenMaxRequests
+		override.HalfOpenMaxRequests = &value
+		hasOverride = true
+	}
+	if configured.RecoverySuccessThreshold > 0 {
+		value := configured.RecoverySuccessThreshold
+		override.RecoverySuccessThreshold = &value
+		hasOverride = true
+	}
+	if strings.TrimSpace(configured.Cooldown) != "" {
+		value, err := time.ParseDuration(configured.Cooldown)
+		if err != nil || value <= 0 {
+			return nil, fmt.Errorf("cooldown must be a positive duration")
+		}
+		override.Cooldown = &value
+		hasOverride = true
+	}
+	if !hasOverride {
+		return nil, nil
+	}
+	return override, nil
 }
