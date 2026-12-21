@@ -72,7 +72,6 @@ func initServerCmd(rootCmd *cobra.Command) {
 				return err
 			}
 
-
 			switch selectedMode {
 			case "docker":
 				return writeDockerScaffold(layout, options)

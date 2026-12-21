@@ -18,6 +18,7 @@ func initContextCmd(rootCmd *cobra.Command) {
 	}
 
 	initContextCertificateGenerationCmd(contextCmd)
+	initContextCertificateCleanupCmd(contextCmd)
 
 	// List contexts
 	listCmd := &cobra.Command{

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // MaxBackendCandidates bounds per-route selection and health-permit work.
@@ -21,6 +22,16 @@ type Backend struct {
 	ID string
 	Endpoint string
 	Weight int
+	HealthPolicy *HealthPolicyOverride
+}
+
+// HealthPolicyOverride contains optional per-backend circuit settings.
+// Nil fields inherit the upstream plugin's default policy.
+type HealthPolicyOverride struct {
+	FailureThreshold *int
+	Cooldown *time.Duration
+	HalfOpenMaxRequests *int
+	RecoverySuccessThreshold *int
 }
 
 // Selector chooses one backend from a configured candidate set.
