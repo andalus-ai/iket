@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -52,6 +53,7 @@ type UpstreamProxyPlugin struct {
 	// backend IDs keep circuit state independent from endpoint rotation.
 	backendSelector backendpool.Selector
 	backendHealth   *backendpool.HealthRegistry
+	activeHealth    *activeHealthChecker
 	healthPolicy    backendpool.HealthPolicy
 
 	logger *logging.Logger
@@ -93,6 +95,7 @@ func NewUpstreamProxyPlugin(logger *logging.Logger) *UpstreamProxyPlugin {
 		},
 	}
 
+	plugin.activeHealth = newActiveHealthChecker(plugin.probeBackend)
 	plugin.initializeTransport()
 
 	return plugin
@@ -597,7 +600,11 @@ func (p *UpstreamProxyPlugin) Health() error {
 func (p *UpstreamProxyPlugin) Close() error {
 	p.mu.RLock()
 	transport := p.transport
+	checker := p.activeHealth
 	p.mu.RUnlock()
+	if checker != nil {
+		checker.Close()
+	}
 	if transport != nil {
 		transport.CloseIdleConnections()
 	}
@@ -627,6 +634,7 @@ func (p *UpstreamProxyPlugin) GetStats() map[string]interface{} {
 		"strip_path":              p.stripPath,
 		"upstream_admission":      p.hostAdmission.Snapshot(),
 		"transport_observations":  p.transportStats.snapshot(),
+		"backend_health_checks":   p.activeHealth.Snapshot(),
 	}
 }
 
@@ -661,4 +669,49 @@ func (p *UpstreamProxyPlugin) recordBackendTelemetry(ctx *engine.ExecutionContex
 		StatusCode: status,
 		Duration:   duration,
 	})
+}
+
+
+// probeBackend performs a bounded GET against the configured origin-relative
+// health path. It uses the plugin transport but deliberately bypasses request
+// admission so a saturated data plane cannot starve its own health checks.
+func (p *UpstreamProxyPlugin) probeBackend(ctx context.Context, backend backendpool.Backend) error {
+	if backend.HealthCheck == nil {
+		return fmt.Errorf("backend %q has no active health check configuration", backend.ID)
+	}
+	endpoint, err := url.Parse(backend.Endpoint)
+	if err != nil || endpoint == nil || endpoint.Host == "" {
+		return fmt.Errorf("backend %q has an invalid health check endpoint", backend.ID)
+	}
+	endpoint.Path = backend.HealthCheck.Path
+	endpoint.RawPath = ""
+	endpoint.RawQuery = ""
+	endpoint.Fragment = ""
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return fmt.Errorf("create health check request for backend %q: %w", backend.ID, err)
+	}
+	p.mu.RLock()
+	transport := p.transport
+	p.mu.RUnlock()
+	if transport == nil {
+		return fmt.Errorf("upstream transport is not initialized")
+	}
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("backend %q health check failed: %w", backend.ID, err)
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<10))
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("backend %q health check returned HTTP %d", backend.ID, response.StatusCode)
+	}
+	return nil
 }
