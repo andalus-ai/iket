@@ -188,7 +188,8 @@ func TestProbeBackendDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer destination.Close()
 	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Redirect(w, nil, destination.URL, http.StatusFound)
+		w.Header().Set("Location", destination.URL)
+		w.WriteHeader(http.StatusFound)
 	}))
 	defer redirect.Close()
 
