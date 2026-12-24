@@ -10,36 +10,36 @@ import (
 )
 
 const (
-	maxTrackedBackendHealthChecks = 4096
-	maxConcurrentBackendHealthChecks = 16
+	maxTrackedBackendHealthChecks        = 4096
+	maxConcurrentBackendHealthChecks     = 16
 	backendHealthCheckSchedulerInterval = time.Second
 )
 
 type backendHealthProbeFunc func(context.Context, backendpool.Backend) error
 
 type backendHealthProbeState struct {
-	backend backendpool.Backend
-	config backendpool.HealthCheckConfig
-	nextProbe time.Time
+	backend     backendpool.Backend
+	config      backendpool.HealthCheckConfig
+	nextProbe   time.Time
 	lastChecked time.Time
-	inFlight int
-	generation uint64
-	known bool
-	healthy bool
-	lastError string
+	inFlight    int
+	generation  uint64
+	known       bool
+	healthy     bool
+	lastError   string
 }
 
 type activeHealthChecker struct {
-	mu sync.RWMutex
-	probe backendHealthProbeFunc
-	entries map[string]*backendHealthProbeState
+	mu        sync.RWMutex
+	probe     backendHealthProbeFunc
+	entries   map[string]*backendHealthProbeState
 	semaphore chan struct{}
-	ctx context.Context
-	cancel context.CancelFunc
-	loopDone chan struct{}
-	workers sync.WaitGroup
-	started bool
-	closed bool
+	ctx       context.Context
+	cancel    context.CancelFunc
+	loopDone  chan struct{}
+	workers   sync.WaitGroup
+	started   bool
+	closed    bool
 }
 
 func newActiveHealthChecker(probe backendHealthProbeFunc) *activeHealthChecker {
@@ -50,9 +50,9 @@ func newActiveHealthChecker(probe backendHealthProbeFunc) *activeHealthChecker {
 	}
 }
 
-// Register records an immutable probe definition. Reusing a stable backend ID
-// with a different endpoint or probe policy is rejected instead of silently
-// changing the health identity shared by routes.
+// Register records a probe definition. A stable backend ID may move to a new
+// endpoint during configuration rotation; the new target is made ineligible
+// until a probe against that generation succeeds.
 func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
 	if c == nil {
 		return fmt.Errorf("active health checker is not initialized")
@@ -220,12 +220,12 @@ func (c *activeHealthChecker) Close() {
 }
 
 type backendHealthProbeSnapshot struct {
-	BackendID string
-	Healthy bool
-	Known bool
-	InFlight bool
+	BackendID   string
+	Healthy     bool
+	Known       bool
+	InFlight    bool
 	LastChecked time.Time
-	LastError string
+	LastError   string
 }
 
 func (c *activeHealthChecker) Snapshot() []backendHealthProbeSnapshot {
