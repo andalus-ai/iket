@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -35,6 +36,6 @@ func generateServerScaffold(outputDir, mode, systemdName string, options serverS
 	case "host":
 		return writeHostScaffold(layout, options)
 	default:
-		return nil
+		return fmt.Errorf("unsupported server mode: %s", selectedMode)
 	}
 }
