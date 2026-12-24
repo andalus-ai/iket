@@ -23,6 +23,16 @@ type Backend struct {
 	Endpoint string
 	Weight int
 	HealthPolicy *HealthPolicyOverride
+	HealthCheck *HealthCheckConfig
+}
+
+// HealthCheckConfig describes an optional active HTTP health probe.
+// The upstream plugin owns scheduling and network I/O; backendpool only carries
+// the immutable configuration through compilation.
+type HealthCheckConfig struct {
+	Path string
+	Interval time.Duration
+	Timeout time.Duration
 }
 
 // HealthPolicyOverride contains optional per-backend circuit settings.
