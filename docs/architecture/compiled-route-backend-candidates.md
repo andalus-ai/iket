@@ -94,8 +94,11 @@ host, query, or fragment. `healthInterval` defaults to `10s` and must be at
 least `1s`; `healthTimeout` defaults to `2s` and must be positive and shorter
 than the interval. Supplying an interval or timeout without a path is rejected.
 
-A configured backend is not eligible for traffic until its first successful
-probe. Probes use GET, accept only 2xx responses, and do not follow redirects.
+Probe registration is lazy: the first request that reaches a configured route
+registers its backends and starts the plugin scheduler. A configured backend is
+not eligible for traffic until its first successful probe, so that first request
+may receive 503 while the initial probes complete. Probes use GET, accept only
+2xx responses, and do not follow redirects.
 A failed probe immediately removes that backend from selection; a later
 successful probe makes it probe-eligible again. Request-driven circuit state
 remains independent: an open circuit still observes its cooldown and half-open
