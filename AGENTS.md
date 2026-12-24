@@ -131,3 +131,12 @@ Avoid:
 - Re-read the saved CLI configuration immediately before each deletion and use root-relative removal so a child symlink cannot redirect deletion outside the managed root.
 - Keep dry-run output explicit about retained, protected, and deletion candidates. Report partial cleanup failures; never claim all files were removed if an individual deletion failed.
 - Cleanup is local retention hygiene only. It does not revoke certificates or alter gateway-side trust, and it cannot provide an atomic transaction with other concurrently running CLI processes.
+
+
+## CLI configuration persistence invariant
+
+- Persist `~/.iket/cli-config.yaml` by same-directory temporary file, file sync, close, atomic rename, and containing-directory sync; never write the destination in place.
+- Keep `~/.iket` at mode `0700` and the published CLI config at mode `0600`, including replacement of pre-existing files.
+- Reject a symlink/non-directory config directory and reject a symlink or non-regular config file.
+- Treat only a missing config file as first-run state; surface other filesystem read errors.
+- Atomic publication prevents partial YAML files but does not serialize concurrent cross-process read/modify/write operations. Do not claim lost-update protection.
