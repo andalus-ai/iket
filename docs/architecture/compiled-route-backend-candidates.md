@@ -98,7 +98,9 @@ Probe registration is lazy: the first request that reaches a configured route
 registers its backends and starts the plugin scheduler. A configured backend is
 not eligible for traffic until its first successful probe, so that first request
 may receive 503 while the initial probes complete. Probes use GET, accept only
-2xx responses, and do not follow redirects.
+2xx responses, and do not follow redirects. The probe sends no application
+credentials or custom headers, so the configured health endpoint must be
+reachable without authentication using the plugin's transport.
 A failed probe immediately removes that backend from selection; a later
 successful probe makes it probe-eligible again. Request-driven circuit state
 remains independent: an open circuit still observes its cooldown and half-open
