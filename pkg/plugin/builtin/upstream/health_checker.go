@@ -12,7 +12,7 @@ import (
 const (
 	maxTrackedBackendHealthChecks = 4096
 	maxConcurrentBackendHealthChecks = 16
-	backendHealthCheckSchedulerInterval = 200 * time.Millisecond
+	backendHealthCheckSchedulerInterval = time.Second
 )
 
 type backendHealthProbeFunc func(context.Context, backendpool.Backend) error
@@ -22,7 +22,8 @@ type backendHealthProbeState struct {
 	config backendpool.HealthCheckConfig
 	nextProbe time.Time
 	lastChecked time.Time
-	inFlight bool
+	inFlight int
+	generation uint64
 	known bool
 	healthy bool
 	lastError string
@@ -72,7 +73,14 @@ func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
 	}
 	if existing, ok := c.entries[backend.ID]; ok {
 		if existing.backend.Endpoint != backend.Endpoint || existing.config != config {
-			return fmt.Errorf("backend %q has conflicting active health check definitions", backend.ID)
+			existing.backend = backend
+			existing.config = config
+			existing.generation++
+			existing.known = false
+			existing.healthy = false
+			existing.lastChecked = time.Time{}
+			existing.nextProbe = time.Time{}
+			existing.lastError = ""
 		}
 		return nil
 	}
@@ -130,22 +138,23 @@ func (c *activeHealthChecker) scheduleDue() {
 		return
 	}
 	for _, state := range c.entries {
-		if state.inFlight || (!state.nextProbe.IsZero() && now.Before(state.nextProbe)) {
+		if state.inFlight > 0 || (!state.nextProbe.IsZero() && now.Before(state.nextProbe)) {
 			continue
 		}
 		select {
 		case c.semaphore <- struct{}{}:
-			state.inFlight = true
+			state.inFlight++
 			backend := state.backend
+			generation := state.generation
 			c.workers.Add(1)
-			go c.executeProbe(backend)
+			go c.executeProbe(backend, generation)
 		default:
 			// The fixed worker bound is full. The next scheduler tick retries.
 		}
 	}
 }
 
-func (c *activeHealthChecker) executeProbe(backend backendpool.Backend) {
+func (c *activeHealthChecker) executeProbe(backend backendpool.Backend, generation uint64) {
 	defer c.workers.Done()
 	defer func() { <-c.semaphore }()
 
@@ -165,14 +174,19 @@ func (c *activeHealthChecker) executeProbe(backend backendpool.Backend) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if state := c.entries[backend.ID]; state != nil {
-		state.inFlight = false
+		if state.inFlight > 0 {
+			state.inFlight--
+		}
+		if state.generation != generation {
+			return
+		}
 		state.known = true
 		state.healthy = err == nil
 		state.lastChecked = now
 		state.nextProbe = now.Add(state.config.Interval)
 		state.lastError = ""
 		if err != nil {
-			state.lastError = err.Error()
+			state.lastError = "probe_failed"
 		}
 	}
 }
@@ -230,7 +244,7 @@ func (c *activeHealthChecker) Snapshot() []backendHealthProbeSnapshot {
 			BackendID: id,
 			Healthy: state.healthy,
 			Known: state.known,
-			InFlight: state.inFlight,
+			InFlight: state.inFlight > 0,
 			LastChecked: state.lastChecked,
 			LastError: state.lastError,
 		})
