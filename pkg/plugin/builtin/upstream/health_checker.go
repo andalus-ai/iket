@@ -160,7 +160,10 @@ func (c *activeHealthChecker) scheduleDue() {
 
 func (c *activeHealthChecker) executeProbe(backend backendpool.Backend, config backendpool.HealthCheckConfig, generation uint64) {
 	defer c.workers.Done()
-	defer func() { <-c.semaphore }()
+	defer func() {
+		<-c.semaphore
+		c.scheduleDue()
+	}()
 
 	probeContext, cancel := context.WithTimeout(c.ctx, config.Timeout)
 	defer cancel()
