@@ -1,0 +1,226 @@
+package upstream
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/bhangun/iket/pkg/core/backendpool"
+)
+
+const (
+	maxTrackedBackendHealthChecks = 4096
+	maxConcurrentBackendHealthChecks = 16
+	backendHealthCheckSchedulerInterval = 200 * time.Millisecond
+)
+
+type backendHealthProbeFunc func(context.Context, backendpool.Backend) error
+
+type backendHealthProbeState struct {
+	backend backendpool.Backend
+	config backendpool.HealthCheckConfig
+	nextProbe time.Time
+	lastChecked time.Time
+	inFlight bool
+	known bool
+	healthy bool
+	lastError string
+}
+
+type activeHealthChecker struct {
+	mu sync.RWMutex
+	probe backendHealthProbeFunc
+	entries map[string]*backendHealthProbeState
+	semaphore chan struct{}
+	ctx context.Context
+	cancel context.CancelFunc
+	loopDone chan struct{}
+	workers sync.WaitGroup
+	started bool
+	closed bool
+}
+
+func newActiveHealthChecker(probe backendHealthProbeFunc) *activeHealthChecker {
+	return &activeHealthChecker{
+		probe: probe,
+		entries: make(map[string]*backendHealthProbeState),
+		semaphore: make(chan struct{}, maxConcurrentBackendHealthChecks),
+	}
+}
+
+// Register records an immutable probe definition. Reusing a stable backend ID
+// with a different endpoint or probe policy is rejected instead of silently
+// changing the health identity shared by routes.
+func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
+	if backend.HealthCheck == nil {
+		return nil
+	}
+	config := *backend.HealthCheck
+	if backend.ID == "" || backend.Endpoint == "" || config.Path == "" ||
+		config.Interval < time.Second || config.Timeout <= 0 || config.Timeout >= config.Interval {
+		return fmt.Errorf("invalid active health check configuration for backend %q", backend.ID)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return fmt.Errorf("active health checker is closed")
+	}
+	if existing, ok := c.entries[backend.ID]; ok {
+		if existing.backend.Endpoint != backend.Endpoint || existing.config != config {
+			return fmt.Errorf("backend %q has conflicting active health check definitions", backend.ID)
+		}
+		return nil
+	}
+	if len(c.entries) >= maxTrackedBackendHealthChecks {
+		return fmt.Errorf("active health check registry reached its limit of %d backends", maxTrackedBackendHealthChecks)
+	}
+	c.entries[backend.ID] = &backendHealthProbeState{
+		backend: backend,
+		config: config,
+	}
+	if !c.started {
+		c.ctx, c.cancel = context.WithCancel(context.Background())
+		c.loopDone = make(chan struct{})
+		c.started = true
+		go c.run()
+	}
+	return nil
+}
+
+// Healthy returns true for backends without an active probe. A configured
+// backend remains ineligible until its first successful probe completes.
+func (c *activeHealthChecker) Healthy(backendID string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	state, ok := c.entries[backendID]
+	if !ok {
+		return true
+	}
+	return state.known && state.healthy
+}
+
+func (c *activeHealthChecker) run() {
+	defer close(c.loopDone)
+	ticker := time.NewTicker(backendHealthCheckSchedulerInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-ticker.C:
+			c.scheduleDue()
+		}
+	}
+}
+
+func (c *activeHealthChecker) scheduleDue() {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	for _, state := range c.entries {
+		if state.inFlight || (!state.nextProbe.IsZero() && now.Before(state.nextProbe)) {
+			continue
+		}
+		select {
+		case c.semaphore <- struct{}{}:
+			state.inFlight = true
+			backend := state.backend
+			c.workers.Add(1)
+			go c.executeProbe(backend)
+		default:
+			// The fixed worker bound is full. The next scheduler tick retries.
+		}
+	}
+}
+
+func (c *activeHealthChecker) executeProbe(backend backendpool.Backend) {
+	defer c.workers.Done()
+	defer func() { <-c.semaphore }()
+
+	c.mu.RLock()
+	state := c.entries[backend.ID]
+	if state == nil {
+		c.mu.RUnlock()
+		return
+	}
+	config := state.config
+	probeContext, cancel := context.WithTimeout(c.ctx, config.Timeout)
+	c.mu.RUnlock()
+	defer cancel()
+
+	err := c.probe(probeContext, backend)
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if state := c.entries[backend.ID]; state != nil {
+		state.inFlight = false
+		state.known = true
+		state.healthy = err == nil
+		state.lastChecked = now
+		state.nextProbe = now.Add(state.config.Interval)
+		state.lastError = ""
+		if err != nil {
+			state.lastError = err.Error()
+		}
+	}
+}
+
+// Close cancels scheduling and in-flight probes, then waits for the scheduler
+// and every bounded worker to exit before returning.
+func (c *activeHealthChecker) Close() {
+	c.mu.Lock()
+	if c.closed {
+		loopDone := c.loopDone
+		started := c.started
+		c.mu.Unlock()
+		if started && loopDone != nil {
+			<-loopDone
+		}
+		c.workers.Wait()
+		return
+	}
+	c.closed = true
+	cancel := c.cancel
+	loopDone := c.loopDone
+	started := c.started
+	c.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if started && loopDone != nil {
+		<-loopDone
+	}
+	c.workers.Wait()
+}
+
+type backendHealthProbeSnapshot struct {
+	BackendID string
+	Healthy bool
+	Known bool
+	InFlight bool
+	LastChecked time.Time
+	LastError string
+}
+
+func (c *activeHealthChecker) Snapshot() []backendHealthProbeSnapshot {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	result := make([]backendHealthProbeSnapshot, 0, len(c.entries))
+	for id, state := range c.entries {
+		result = append(result, backendHealthProbeSnapshot{
+			BackendID: id,
+			Healthy: state.healthy,
+			Known: state.known,
+			InFlight: state.inFlight,
+			LastChecked: state.lastChecked,
+			LastError: state.lastError,
+		})
+	}
+	return result
+}
