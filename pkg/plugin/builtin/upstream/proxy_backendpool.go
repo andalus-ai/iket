@@ -78,10 +78,22 @@ func (p *UpstreamProxyPlugin) proxyBackendCandidates(
 	p.mu.RLock()
 	selector := p.backendSelector
 	registry := p.backendHealth
+	checker := p.activeHealth
 	policy := p.healthPolicy
 	p.mu.RUnlock()
 	if selector == nil || registry == nil {
 		return "", fmt.Errorf("backend selector and health registry must be initialized")
+	}
+	for _, backend := range remaining {
+		if backend.HealthCheck == nil {
+			continue
+		}
+		if checker == nil {
+			return "", fmt.Errorf("active health checker is not initialized for backend %q", backend.ID)
+		}
+		if err := checker.Register(backend); err != nil {
+			return "", fmt.Errorf("register active health check for backend %q: %w", backend.ID, err)
+		}
 	}
 
 	var lastWriter *retryResponseWriter
@@ -234,7 +246,13 @@ func (p *UpstreamProxyPlugin) acquireSelectedBackend(
 ) (backendpool.Backend, *backendpool.HealthPermit, error) {
 	eligible := make([]backendpool.Backend, 0, len(backends))
 	permits := make(map[string]*backendpool.HealthPermit, len(backends))
+	p.mu.RLock()
+	checker := p.activeHealth
+	p.mu.RUnlock()
 	for _, backend := range backends {
+		if checker != nil && !checker.Healthy(backend.ID) {
+			continue
+		}
 		effectivePolicy := backendHealthPolicy(policy, backend.HealthPolicy)
 		permit, _, err := registry.AcquirePermit(backend.ID, effectivePolicy)
 		if err != nil {
