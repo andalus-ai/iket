@@ -3,6 +3,8 @@ package upstream
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -144,5 +146,59 @@ func TestActiveHealthCheckerCloseCancelsInFlightProbe(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("Close did not wait for workers to exit")
+	}
+}
+
+
+func TestProbeBackendUsesConfiguredPathAndRequiresSuccessStatus(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/readyz" {
+			t.Errorf("unexpected health check path %q", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	plugin := newRetryTestPlugin(t, 0)
+	backend := testHealthCheckBackend()
+	backend.Endpoint = server.URL
+	if err := plugin.probeBackend(context.Background(), backend); err != nil {
+		t.Fatalf("probeBackend: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("expected one health check request, got %d", calls.Load())
+	}
+
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer failing.Close()
+	backend.Endpoint = failing.URL
+	if err := plugin.probeBackend(context.Background(), backend); err == nil {
+		t.Fatal("expected non-2xx health check response to fail")
+	}
+}
+
+func TestProbeBackendDoesNotFollowRedirects(t *testing.T) {
+	var destinationCalls atomic.Int32
+	destination := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		destinationCalls.Add(1)
+	}))
+	defer destination.Close()
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Redirect(w, nil, destination.URL, http.StatusFound)
+	}))
+	defer redirect.Close()
+
+	plugin := newRetryTestPlugin(t, 0)
+	backend := testHealthCheckBackend()
+	backend.Endpoint = redirect.URL
+	if err := plugin.probeBackend(context.Background(), backend); err == nil {
+		t.Fatal("expected redirect response to fail health check")
+	}
+	if destinationCalls.Load() != 0 {
+		t.Fatalf("health check followed redirect to another origin: %d requests", destinationCalls.Load())
 	}
 }
