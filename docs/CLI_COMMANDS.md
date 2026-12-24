@@ -315,3 +315,10 @@ Persistent flags are accepted by descendant commands, but a flag only has an eff
 Remote management requires both a verified mTLS client certificate and Basic Auth credentials. Configure explicit `viewer`, `operator`, or `admin` roles for each Basic Auth username; missing or unknown roles are denied when RBAC is enabled. Legacy installations with no role map retain authenticated-admin compatibility, so assign explicit least-privilege roles before production use.
 
 See [Management RBAC](security/management-rbac.md), [route permission declarations](security/management-route-permissions.md), [secure bootstrap](security/secure-bootstrap.md), and [certificate enrollment hardening](security/enrollment-hardening.md).
+
+
+## Local CLI configuration storage
+
+Context profiles are stored in `~/.iket/cli-config.yaml`. Updates use atomic same-directory file replacement and restrictive permissions (`0700` directory, `0600` file). Symlinked or non-regular config paths are rejected. Atomic replacement prevents partial config files but does not prevent lost updates if multiple CLI processes mutate contexts concurrently.
+
+See [CLI configuration file safety](security/cli-config-storage.md).
