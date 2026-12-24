@@ -68,6 +68,9 @@ func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.probe == nil {
+		return fmt.Errorf("active health checker has no probe function")
+	}
 	if c.closed {
 		return fmt.Errorf("active health checker is closed")
 	}
@@ -146,27 +149,20 @@ func (c *activeHealthChecker) scheduleDue() {
 			state.inFlight++
 			backend := state.backend
 			generation := state.generation
+			config := state.config
 			c.workers.Add(1)
-			go c.executeProbe(backend, generation)
+			go c.executeProbe(backend, config, generation)
 		default:
 			// The fixed worker bound is full. The next scheduler tick retries.
 		}
 	}
 }
 
-func (c *activeHealthChecker) executeProbe(backend backendpool.Backend, generation uint64) {
+func (c *activeHealthChecker) executeProbe(backend backendpool.Backend, config backendpool.HealthCheckConfig, generation uint64) {
 	defer c.workers.Done()
 	defer func() { <-c.semaphore }()
 
-	c.mu.RLock()
-	state := c.entries[backend.ID]
-	if state == nil {
-		c.mu.RUnlock()
-		return
-	}
-	config := state.config
 	probeContext, cancel := context.WithTimeout(c.ctx, config.Timeout)
-	c.mu.RUnlock()
 	defer cancel()
 
 	err := c.probe(probeContext, backend)
