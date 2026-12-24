@@ -18,6 +18,9 @@ services:
             cooldown: 30s
             halfOpenMaxRequests: 2
             recoverySuccessThreshold: 3
+            healthCheckPath: /readyz
+            healthInterval: 10s
+            healthTimeout: 2s
           - id: catalog-secondary
             host: http://catalog-b.internal
             weight: 1
@@ -84,8 +87,24 @@ values and an omitted cooldown inherit the plugin default; a configured cooldown
 must be a positive Go duration (for example, `30s` or `1m`). Negative numeric
 values and invalid/non-positive cooldowns are rejected during compilation.
 
-Per-backend overrides affect request-driven circuit admission and outcomes only.
-Health state is not persisted across process restarts. Active health-check probes
-and outlier latency detection are not part of this integration; the existing
-`healthCheckPath`, `healthInterval`, `healthTimeout`, and outlier settings
-remain configuration-only until a separate bounded probe lifecycle is implemented.
+Per-backend circuit overrides affect request-driven circuit admission and
+outcomes. Active HTTP probes are enabled by setting `healthCheckPath`; the path
+must be origin-relative (for example, `/readyz`) and cannot contain a scheme,
+host, query, or fragment. `healthInterval` defaults to `10s` and must be at
+least `1s`; `healthTimeout` defaults to `2s` and must be positive and shorter
+than the interval. Supplying an interval or timeout without a path is rejected.
+
+A configured backend is not eligible for traffic until its first successful
+probe. Probes use GET, accept only 2xx responses, and do not follow redirects.
+A failed probe immediately removes that backend from selection; a later
+successful probe makes it probe-eligible again. Request-driven circuit state
+remains independent: an open circuit still observes its cooldown and half-open
+recovery rules after probe recovery.
+
+The upstream plugin owns one scheduler per instance, with at most 16 concurrent
+probes and at most 4096 tracked backend identities. Probe requests have their
+own timeout, share the plugin's HTTP transport, bypass data-plane concurrency
+admission, and are cancelled and joined during plugin shutdown. Reusing a
+backend ID across routes requires identical endpoint and active probe settings.
+Backend health and probe observations are process-local and are not persisted or
+distributed. Outlier latency detection remains unimplemented.
