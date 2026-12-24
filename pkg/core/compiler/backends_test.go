@@ -217,3 +217,29 @@ func TestCompileBackendsValidatesActiveHealthCheckSettings(t *testing.T) {
 		})
 	}
 }
+
+
+func TestRouteValidatorRejectsConflictingSharedBackendHealthChecks(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{
+			{Services: []config.Service{{
+				Name: "catalog", Host: "http://catalog.internal",
+				Routes: []config.RouterConfig{{
+					Path: "/items", Methods: []string{"GET"},
+					Backends: []config.Backend{{ID: "shared-primary", Host: "http://catalog-a.internal", HealthCheckPath: "/readyz"}},
+				}},
+			}}},
+			{Services: []config.Service{{
+				Name: "catalog-admin", Host: "http://catalog-admin.internal",
+				Routes: []config.RouterConfig{{
+					Path: "/admin/items", Methods: []string{"GET"},
+					Backends: []config.Backend{{ID: "shared-primary", Host: "http://catalog-a.internal", HealthCheckPath: "/healthz"}},
+				}},
+			}}},
+		},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err == nil {
+		t.Fatal("expected shared backend ID with conflicting probe definitions to be rejected")
+	}
+}
