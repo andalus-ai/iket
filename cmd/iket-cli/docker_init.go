@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -38,48 +37,25 @@ func initServerCmd(rootCmd *cobra.Command) {
 		Short: "Generate a deployment scaffold",
 		Long:  "Create a deployment scaffold for Iket in docker or host mode, including config, cert directories, and optional runtime helpers.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(outputDir) == "" {
-				outputDir = "."
-			}
-			rootDir, err := filepath.Abs(outputDir)
-			if err != nil {
-				return err
-			}
-			selectedMode, err := normalizeServerMode(mode)
-			if err != nil {
-				return err
-			}
-			selectedSystemdName := normalizeSystemdName(systemdName, selectedMode)
-			layout := newServerScaffoldLayout(rootDir, selectedSystemdName)
-
-			options, err := resolveServerScaffoldOptions(serverScaffoldOptions{
-				imageName:     imageName,
-				adminPassword: adminPassword,
-				httpPort:      httpPort,
-				httpsPort:     httpsPort,
+			return generateServerScaffold(
+				outputDir,
+				mode,
+				systemdName,
+				serverScaffoldOptions{
+					imageName:      imageName,
+					adminPassword:  adminPassword,
+				httpPort:       httpPort,
+				httpsPort:      httpsPort,
 				enrollmentPort: enrollmentPort,
-				timezone:      timezone,
-				currentUID:    currentUID,
-				currentGID:    currentGID,
-				withEnv:       withEnv,
-				withSystemd:   withSystemd,
-			}, selectedMode, cmd.Flags().Changed("admin-password"))
-			if err != nil {
-				return err
-			}
-
-			if err := prepareServerScaffold(layout, selectedMode, withEnv, withSystemd, forceOverwrite); err != nil {
-				return err
-			}
-
-			switch selectedMode {
-			case "docker":
-				return writeDockerScaffold(layout, options)
-			case "host":
-				return writeHostScaffold(layout, options)
-			default:
-				return fmt.Errorf("unsupported server mode: %s", selectedMode)
-			}
+				timezone:       timezone,
+				currentUID:     currentUID,
+				currentGID:     currentGID,
+				withEnv:        withEnv,
+				withSystemd:    withSystemd,
+				},
+				cmd.Flags().Changed("admin-password"),
+				forceOverwrite,
+			)
 		},
 	}
 
