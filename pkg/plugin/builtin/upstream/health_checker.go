@@ -53,6 +53,9 @@ func newActiveHealthChecker(probe backendHealthProbeFunc) *activeHealthChecker {
 // with a different endpoint or probe policy is rejected instead of silently
 // changing the health identity shared by routes.
 func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
+	if c == nil {
+		return fmt.Errorf("active health checker is not initialized")
+	}
 	if backend.HealthCheck == nil {
 		return nil
 	}
@@ -92,6 +95,9 @@ func (c *activeHealthChecker) Register(backend backendpool.Backend) error {
 // Healthy returns true for backends without an active probe. A configured
 // backend remains ineligible until its first successful probe completes.
 func (c *activeHealthChecker) Healthy(backendID string) bool {
+	if c == nil {
+		return true
+	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	state, ok := c.entries[backendID]
@@ -103,6 +109,7 @@ func (c *activeHealthChecker) Healthy(backendID string) bool {
 
 func (c *activeHealthChecker) run() {
 	defer close(c.loopDone)
+	c.scheduleDue()
 	ticker := time.NewTicker(backendHealthCheckSchedulerInterval)
 	defer ticker.Stop()
 	for {
@@ -173,6 +180,9 @@ func (c *activeHealthChecker) executeProbe(backend backendpool.Backend) {
 // Close cancels scheduling and in-flight probes, then waits for the scheduler
 // and every bounded worker to exit before returning.
 func (c *activeHealthChecker) Close() {
+	if c == nil {
+		return
+	}
 	c.mu.Lock()
 	if c.closed {
 		loopDone := c.loopDone
@@ -209,6 +219,9 @@ type backendHealthProbeSnapshot struct {
 }
 
 func (c *activeHealthChecker) Snapshot() []backendHealthProbeSnapshot {
+	if c == nil {
+		return nil
+	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	result := make([]backendHealthProbeSnapshot, 0, len(c.entries))
