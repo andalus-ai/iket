@@ -407,6 +407,7 @@ func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
 	// instance boundary. Reusing an ID for a different endpoint would couple
 	// unrelated circuits and weighted scheduling state across routes.
 	backendEndpoints := make(map[string]string)
+	backendHealthChecks := make(map[string]*backendpool.HealthCheckConfig)
 	for _, serviceConfig := range s.Services {
 		for _, service := range serviceConfig.Services {
 			if service.Name == "" {
@@ -447,6 +448,26 @@ func (v *RouteValidator) Validate(s *provider.ConfigSnapshot) error {
 							Message: fmt.Sprintf("backend ID %q is already assigned to a different endpoint", backendID),
 							Value: backendID,
 						}
+					}
+					healthCheck, healthErr := compileBackendHealthCheck(backend)
+					if healthErr != nil {
+						return &ValidationError{
+							Field: fmt.Sprintf("service.%s.route.%s.backend[%d].healthCheckPath", service.Name, route.Path, index),
+							Message: healthErr.Error(),
+							Value: backendID,
+						}
+					}
+					if previous, exists := backendHealthChecks[backendID]; exists {
+						if (previous == nil) != (healthCheck == nil) ||
+							(previous != nil && healthCheck != nil && *previous != *healthCheck) {
+							return &ValidationError{
+								Field: fmt.Sprintf("service.%s.route.%s.backend[%d].healthCheckPath", service.Name, route.Path, index),
+								Message: fmt.Sprintf("backend ID %q has conflicting active health check definitions across routes", backendID),
+								Value: backendID,
+							}
+						}
+					} else {
+						backendHealthChecks[backendID] = healthCheck
 					}
 					backendEndpoints[backendID] = endpoint
 				}
