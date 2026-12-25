@@ -184,3 +184,62 @@ func TestCompileBackendsLeavesUnspecifiedHealthPolicyInherited(t *testing.T) {
 	if err != nil { t.Fatalf("compileBackends: %v", err) }
 	if got[0].HealthPolicy != nil { t.Fatalf("unspecified health policy should inherit defaults, got %#v", got[0].HealthPolicy) }
 }
+func TestCompileBackendsCompilesActiveHealthCheckDefaults(t *testing.T) {
+	route := config.RouterConfig{Backends: []config.Backend{{
+		ID: "primary", Host: "http://primary.internal",
+		HealthCheckPath: "/readyz",
+	}}}
+	got, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items")
+	if err != nil { t.Fatalf("compileBackends: %v", err) }
+	if got[0].HealthCheck == nil || got[0].HealthCheck.Path != "/readyz" ||
+		got[0].HealthCheck.Interval != 10*time.Second || got[0].HealthCheck.Timeout != 2*time.Second {
+		t.Fatalf("unexpected active health check config: %#v", got[0].HealthCheck)
+	}
+}
+
+func TestCompileBackendsValidatesActiveHealthCheckSettings(t *testing.T) {
+	tests := []struct {
+		name string
+		backend config.Backend
+	}{
+		{name: "interval without path", backend: config.Backend{ID: "primary", Host: "http://primary.internal", HealthInterval: "5s"}},
+		{name: "non-origin path", backend: config.Backend{ID: "primary", Host: "http://primary.internal", HealthCheckPath: "https://evil.example/readyz"}},
+		{name: "query string", backend: config.Backend{ID: "primary", Host: "http://primary.internal", HealthCheckPath: "/readyz?token=x"}},
+		{name: "interval below minimum", backend: config.Backend{ID: "primary", Host: "http://primary.internal", HealthCheckPath: "/readyz", HealthInterval: "500ms"}},
+		{name: "timeout not below interval", backend: config.Backend{ID: "primary", Host: "http://primary.internal", HealthCheckPath: "/readyz", HealthInterval: "5s", HealthTimeout: "5s"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			route := config.RouterConfig{Backends: []config.Backend{test.backend}}
+			if _, err := compileBackends(config.Service{Host: "http://fallback.internal"}, route, "catalog:/items"); err == nil {
+				t.Fatal("expected invalid active health check configuration to be rejected")
+			}
+		})
+	}
+}
+
+
+func TestRouteValidatorRejectsConflictingSharedBackendHealthChecks(t *testing.T) {
+	snapshot := &provider.ConfigSnapshot{
+		Version: "v1",
+		Services: []config.ServiceConfig{
+			{Services: []config.Service{{
+				Name: "catalog", Host: "http://catalog.internal",
+				Routes: []config.RouterConfig{{
+					Path: "/items", Methods: []string{"GET"},
+					Backends: []config.Backend{{ID: "shared-primary", Host: "http://catalog-a.internal", HealthCheckPath: "/readyz"}},
+				}},
+			}}},
+			{Services: []config.Service{{
+				Name: "catalog-admin", Host: "http://catalog-admin.internal",
+				Routes: []config.RouterConfig{{
+					Path: "/admin/items", Methods: []string{"GET"},
+					Backends: []config.Backend{{ID: "shared-primary", Host: "http://catalog-a.internal", HealthCheckPath: "/healthz"}},
+				}},
+			}}},
+		},
+	}
+	if err := (&RouteValidator{}).Validate(snapshot); err == nil {
+		t.Fatal("expected shared backend ID with conflicting probe definitions to be rejected")
+	}
+}

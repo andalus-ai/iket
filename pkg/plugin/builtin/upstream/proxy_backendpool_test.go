@@ -346,3 +346,65 @@ func TestBackendHealthPolicyAppliesOnlyExplicitOverrides(t *testing.T) {
 		t.Fatalf("nil override changed defaults: %#v", inherited)
 	}
 }
+
+func TestProxyBackendCandidatesWaitForInitialActiveHealthProbe(t *testing.T) {
+	var dataPlaneCalls atomic.Int32
+	backendServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/readyz" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		dataPlaneCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready"))
+	}))
+	defer backendServer.Close()
+
+	plugin := newBackendPoolTestPlugin(t)
+	probeStarted := make(chan struct{})
+	releaseProbe := make(chan struct{})
+	plugin.activeHealth.probe = func(ctx context.Context, _ backendpool.Backend) error {
+		close(probeStarted)
+		select {
+		case <-releaseProbe:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	backends := []backendpool.Backend{{
+		ID: "probe-gated", Endpoint: backendServer.URL, Weight: 1,
+		HealthCheck: &backendpool.HealthCheckConfig{Path: "/readyz", Interval: time.Minute, Timeout: time.Second},
+	}}
+
+	firstContext := engine.NewExecutionContext(context.Background(), "probe-gated-first", "", "route")
+	firstWriter := httptest.NewRecorder()
+	if _, err := plugin.proxyBackendCandidates(firstContext, firstWriter, httptest.NewRequest(http.MethodGet, "/items", nil), backends); err != nil {
+		t.Fatalf("first proxyBackendCandidates: %v", err)
+	}
+	if firstWriter.Code != http.StatusServiceUnavailable || dataPlaneCalls.Load() != 0 {
+		t.Fatalf("backend was used before its first successful probe: status=%d calls=%d", firstWriter.Code, dataPlaneCalls.Load())
+	}
+	select {
+	case <-probeStarted:
+	case <-time.After(time.Second):
+		t.Fatal("initial probe did not start")
+	}
+	close(releaseProbe)
+	deadline := time.Now().Add(time.Second)
+	for !plugin.activeHealth.Healthy("probe-gated") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if !plugin.activeHealth.Healthy("probe-gated") {
+		t.Fatal("successful probe did not make backend eligible")
+	}
+
+	secondContext := engine.NewExecutionContext(context.Background(), "probe-gated-second", "", "route")
+	secondWriter := httptest.NewRecorder()
+	if _, err := plugin.proxyBackendCandidates(secondContext, secondWriter, httptest.NewRequest(http.MethodGet, "/items", nil), backends); err != nil {
+		t.Fatalf("second proxyBackendCandidates: %v", err)
+	}
+	if secondWriter.Code != http.StatusOK || dataPlaneCalls.Load() != 1 {
+		t.Fatalf("healthy backend was not selected: status=%d calls=%d", secondWriter.Code, dataPlaneCalls.Load())
+	}
+}

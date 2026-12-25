@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -53,8 +54,13 @@ func compileBackends(service provider.Service, route config.RouterConfig, routeI
 		if err != nil {
 			return nil, fmt.Errorf("route %q backend %q health policy: %w", routeID, id, err)
 		}
+		healthCheck, err := compileBackendHealthCheck(configured)
+		if err != nil {
+			return nil, fmt.Errorf("route %q backend %q health check: %w", routeID, id, err)
+		}
 		compiled = append(compiled, backendpool.Backend{
-			ID: id, Endpoint: endpoint, Weight: weight, HealthPolicy: policy,
+			ID: id, Endpoint: endpoint, Weight: weight,
+			HealthPolicy: policy, HealthCheck: healthCheck,
 		})
 	}
 	return compiled, nil
@@ -96,4 +102,44 @@ func compileBackendHealthPolicy(configured config.Backend) (*backendpool.HealthP
 		return nil, nil
 	}
 	return override, nil
+}
+
+
+// compileBackendHealthCheck validates and compiles an optional active HTTP probe.
+// A path enables probing; omitted interval and timeout use conservative defaults.
+func compileBackendHealthCheck(configured config.Backend) (*backendpool.HealthCheckConfig, error) {
+	path := strings.TrimSpace(configured.HealthCheckPath)
+	intervalText := strings.TrimSpace(configured.HealthInterval)
+	timeoutText := strings.TrimSpace(configured.HealthTimeout)
+	if path == "" {
+		if intervalText != "" || timeoutText != "" {
+			return nil, fmt.Errorf("healthCheckPath is required when healthInterval or healthTimeout is configured")
+		}
+		return nil, nil
+	}
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return nil, fmt.Errorf("healthCheckPath must be an absolute path on the backend origin")
+	}
+	parsed, err := url.Parse(path)
+	if err != nil || parsed == nil || parsed.IsAbs() || parsed.Host != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, fmt.Errorf("healthCheckPath must be a path without scheme, host, query, or fragment")
+	}
+	interval := 10 * time.Second
+	if intervalText != "" {
+		interval, err = time.ParseDuration(intervalText)
+		if err != nil || interval < time.Second {
+			return nil, fmt.Errorf("healthInterval must be at least 1s")
+		}
+	}
+	timeout := 2 * time.Second
+	if timeoutText != "" {
+		timeout, err = time.ParseDuration(timeoutText)
+		if err != nil || timeout <= 0 {
+			return nil, fmt.Errorf("healthTimeout must be a positive duration")
+		}
+	}
+	if timeout >= interval {
+		return nil, fmt.Errorf("healthTimeout must be shorter than healthInterval")
+	}
+	return &backendpool.HealthCheckConfig{Path: path, Interval: interval, Timeout: timeout}, nil
 }
