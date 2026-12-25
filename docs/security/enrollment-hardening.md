@@ -258,3 +258,43 @@ Use `iket context cert-generations [name]` to inspect versioned managed identiti
 Use `iket context cert-rollback <name> <generation>` to roll a saved context back. Generation identifiers must match the generated `v-<32 lowercase hexadecimal characters>` form. Before changing the saved context, the CLI rejects symlinked/non-regular generation files, requires the managed private key to remain mode `0600`, validates the CA/client chain and key pair, and authenticates the candidate identity to that context's configured gateway. A local validation or gateway verification failure leaves the context configuration unchanged. The rollback preserves the context's server URL and other non-certificate settings and does not change which CLI context is globally selected.
 
 The generation inventory is a reference diagnostic, not a garbage collector. No generation deletion is provided by these commands. Keep retired generations until an explicit cleanup operation can prove that no saved context references them. Rollback also does not revoke certificates at the gateway or change server-side CA trust.
+
+
+## Client certificate revocation enforcement
+
+The gateway can enforce a PEM-encoded X.509 CRL for client certificates by
+setting `security.tls.clientCRLFile` alongside `clientCAFile`. The CRL must
+be signed by a CA certificate in the configured client CA bundle, must have a
+valid `thisUpdate`, and must contain a future `nextUpdate`. Invalid, stale,
+not-yet-valid, or incorrectly signed CRLs prevent the TLS listener from
+starting; Iket does not silently fall back to accepting certificates without
+revocation checks.
+
+CRL enforcement is applied in Go's TLS `VerifyConnection` callback, after
+normal chain verification, and therefore covers both the HTTPS and HTTP/3
+listeners. It requires `RequireAndVerifyClientCert` or
+`VerifyClientCertIfGiven`; modes that accept unverified client certificates
+are rejected when a CRL is configured. A revoked leaf certificate is rejected
+during the TLS handshake, before an HTTP request reaches gateway middleware.
+
+The CRL is loaded at listener startup. Replacing the CRL file does not update
+the in-memory revocation set until the TLS listener is restarted/reloaded.
+Operators must publish a fresh CRL before `nextUpdate` and restart or reload
+Iket after replacing it. This is CRL-based revocation, not OCSP, and does not
+automatically revoke certificates merely because an enrollment token is
+revoked. Token revocation only prevents future redemption; already-issued
+certificates must be listed in the CRL.
+
+Example:
+
+```yaml
+security:
+  tls:
+    clientCAFile: "/app/certs/ca.crt"
+    clientCRLFile: "/app/certs/client.crl"
+    clientAuthType: "RequireAndVerifyClientCert"
+```
+
+The HTTPS server now uses the same constructed TLS configuration whether TLS
+shares the HTTP port or runs on a separate port. HTTP/3 is built from that same
+TLS policy (with TLS 1.3 as required by QUIC).
