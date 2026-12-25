@@ -326,3 +326,14 @@ Use this when changing `iket context cert-cleanup` or managed certificate retent
 - Re-read CLI configuration before each deletion and use root-relative filesystem operations.
 - Test cross-context references, active references, invalid orphan generations, retention ordering, symlink protection, dry-run non-mutation, and apply behavior.
 - Document that cleanup is local-only and cannot atomically coordinate with another CLI process changing the config concurrently.
+
+
+### CLI config persistence
+
+Use this when changing context storage or `saveCLIConfig`.
+
+- Use same-directory temporary-file publication, chmod `0600`, write, fsync, close, atomic rename, and directory sync.
+- Restrict `~/.iket` to `0700`; reject symlinked/non-directory config roots and symlinked/non-regular config files.
+- Missing config is a valid first-run state; permission and other read errors must be surfaced.
+- Test round-trip, modes, symlink rejection, invalid path handling, and preservation of the old config when publication fails.
+- Atomic file replacement is not a cross-process read/modify/write lock; document this limitation.

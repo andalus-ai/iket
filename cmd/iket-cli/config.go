@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -34,14 +33,20 @@ func loadCLIConfig() (*CLIConfig, error) {
 		Contexts: make(map[string]Context),
 	}
 
-	home, err := os.UserHomeDir()
+	configPath, err := cliConfigLocation(false)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCLIConfigFile(configPath); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read CLI config: %w", err)
+	}
 	if err == nil {
-		configPath := filepath.Join(home, ".iket", "cli-config.yaml")
-		data, err := os.ReadFile(configPath)
-		if err == nil {
-			if err := yaml.Unmarshal(data, cfg); err != nil {
-				return nil, fmt.Errorf("failed to parse config: %w", err)
-			}
+		if err := yaml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("failed to parse config: %w", err)
 		}
 	}
 
@@ -101,20 +106,16 @@ func (c *CLIConfig) GetCurrentContext() Context {
 }
 
 func saveCLIConfig(cfg *CLIConfig) error {
-	home, err := os.UserHomeDir()
+	if cfg == nil {
+		return fmt.Errorf("CLI config is required")
+	}
+	configPath, err := cliConfigLocation(true)
 	if err != nil {
 		return err
 	}
-
-	configDir := filepath.Join(home, ".iket")
-	if err := os.MkdirAll(configDir, 0700); err != nil {
-		return err
-	}
-
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal CLI config: %w", err)
 	}
-
-	return os.WriteFile(filepath.Join(configDir, "cli-config.yaml"), data, 0600)
+	return writeCLIConfigAtomically(configPath, data)
 }
