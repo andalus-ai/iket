@@ -351,8 +351,6 @@ func TestRetryResponseWriterHijackFailsWhenUnsupported(t *testing.T) {
 	}
 }
 
-
-
 func TestInitializeValidatesMaxRetriesAsBoundedInteger(t *testing.T) {
 	valid := []struct {
 		name string
