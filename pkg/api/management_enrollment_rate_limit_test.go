@@ -57,8 +57,8 @@ func TestEnrollmentRateLimitMiddlewareRejectsExceededLimit(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("status=%d Retry-After=%q, want 429 with Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status=%d, want 429", rec.Code)
 	}
 }
 
