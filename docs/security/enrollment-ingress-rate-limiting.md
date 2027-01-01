@@ -30,7 +30,7 @@ tokens; CORS preflight and other methods are not charged.
 **PostgreSQL is required.** Startup creates the limiter table and index and
 fails if the shared store cannot be initialized. At request time, a PostgreSQL
 error returns HTTP 503 and enrollment is not attempted. A denied request
-returns HTTP 429 with `Retry-After`. There is no in-memory fallback and no
+returns HTTP 429 so clients should apply bounded exponential backoff. There is no in-memory fallback and no
 fail-open path.
 
 All replicas must use the same PostgreSQL database and the same exact
