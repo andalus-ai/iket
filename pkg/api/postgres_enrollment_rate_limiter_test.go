@@ -16,7 +16,7 @@ func TestPostgresEnrollmentRateLimiterConcurrentBudget(t *testing.T) {
 		t.Skip("IKET_TEST_POSTGRES_URL is not configured")
 	}
 
-	limiter, err := NewPostgresEnrollmentRateLimiter(dsn, 0.00001, 7)
+	limiter, err := NewPostgresEnrollmentRateLimiter(dsn, 1.0/3600, 7)
 	if err != nil {
 		t.Fatalf("initialize PostgreSQL enrollment limiter: %v", err)
 	}
