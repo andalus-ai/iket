@@ -62,3 +62,30 @@ func TestPostgresEnrollmentRateLimiterRejectsInvalidConstruction(t *testing.T) {
 		t.Fatal("expected zero burst to fail")
 	}
 }
+
+
+func TestPostgresEnrollmentRateLimiterRefillsAfterDeniedAttempt(t *testing.T) {
+	dsn := os.Getenv("IKET_TEST_POSTGRES_URL")
+	if dsn == "" {
+		t.Skip("IKET_TEST_POSTGRES_URL is not configured")
+	}
+
+	limiter, err := NewPostgresEnrollmentRateLimiter(dsn, 2, 1)
+	if err != nil {
+		t.Fatalf("initialize PostgreSQL enrollment limiter: %v", err)
+	}
+	defer limiter.Close()
+
+	key := fmt.Sprintf("refill-test-%d", time.Now().UnixNano())
+	if allowed, err := limiter.Allow(context.Background(), key); err != nil || !allowed {
+		t.Fatalf("first request allowed=%v err=%v, want allowed", allowed, err)
+	}
+	if allowed, err := limiter.Allow(context.Background(), key); err != nil || allowed {
+		t.Fatalf("immediate retry allowed=%v err=%v, want denied", allowed, err)
+	}
+
+	time.Sleep(600 * time.Millisecond)
+	if allowed, err := limiter.Allow(context.Background(), key); err != nil || !allowed {
+		t.Fatalf("request after refill allowed=%v err=%v, want allowed", allowed, err)
+	}
+}
