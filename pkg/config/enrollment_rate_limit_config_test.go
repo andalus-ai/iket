@@ -21,7 +21,7 @@ func TestEnrollmentRateLimitRequiresPostgresStorage(t *testing.T) {
 func TestEnrollmentRateLimitAcceptsPostgresStorage(t *testing.T) {
 	cfg := &Config{
 		Server: ServerConfig{Port: 8080},
-		Security: SecurityConfig{TLS: TLSConfig{Enabled: true, EnrollmentPort: 9443}, EnrollmentRateLimit: EnrollmentRateLimitConfig{
+		Security: SecurityConfig{TLS: TLSConfig{Enabled: true, EnrollmentPort: 9443, CertFile: "server.crt", KeyFile: "server.key"}, EnrollmentRateLimit: EnrollmentRateLimitConfig{
 			Enabled: true, RequestsPerSecond: 0.1, Burst: 5,
 		}},
 		Storage: StorageConfig{Mode: StorageModePostgres, PostgresURL: "postgres://iket:secret@localhost:5432/iket?sslmode=disable"},
@@ -63,5 +63,17 @@ func TestEnrollmentRateLimitEffectiveDefaults(t *testing.T) {
 	}
 	if got := policy.EffectiveBurst(); got != 5 {
 		t.Fatalf("burst=%d, want 5", got)
+	}
+}
+
+func TestEnrollmentRateLimitRequiresEnabledEnrollmentListener(t *testing.T) {
+	cfg := &Config{
+		Server: ServerConfig{Port: 8080},
+		Security: SecurityConfig{EnrollmentRateLimit: EnrollmentRateLimitConfig{Enabled: true}},
+		Storage: StorageConfig{Mode: StorageModePostgres, PostgresURL: "postgres://iket:secret@localhost:5432/iket?sslmode=disable"},
+	}
+	err := NewConfigValidator().Validate(cfg)
+	if err == nil || !strings.Contains(err.Error(), "requires an enabled TLS enrollment listener") {
+		t.Fatalf("expected TLS enrollment listener validation error, got %v", err)
 	}
 }
