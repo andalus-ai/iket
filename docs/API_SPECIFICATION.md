@@ -81,6 +81,17 @@ Every registered endpoint must have an explicit method-and-path permission decla
 
 CORS preflight is handled before management authentication for explicitly allowed origins. It does not grant access to management resources. Browser CORS is not enabled by default; configure explicit origins and methods if a browser dashboard is required. WebSocket upgrades use the WebSocket origin policy; do not use wildcard origins.
 
+## Certificate enrollment listener
+
+The separate enrollment listener exposes `POST /api/v1/enroll` for token-based
+client certificate enrollment. It is not part of the authenticated management
+route table. When `security.enrollmentRateLimit.enabled` is true, every POST
+attempt is checked against the shared PostgreSQL token bucket before request
+body parsing. Requests over budget receive HTTP 429; if the shared limiter
+store is unavailable, the listener fails closed with HTTP 503. The feature
+requires all enrollment replicas to use the same PostgreSQL database and
+connection string. See [Enrollment ingress rate limiting](security/enrollment-ingress-rate-limiting.md).
+
 ## Endpoint inventory
 
 All paths in the tables are relative to `/api/v1`. The listed method/path pairs are the routes registered by the current Management API. A route's presence does not imply that every deployment edition or plugin has the backing capability enabled.
