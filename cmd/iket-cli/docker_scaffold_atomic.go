@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 )
 
-// writeScaffoldFileAtomic publishes one rendered file by renaming a fully
-// written temporary file from the destination directory. This prevents readers
-// from observing a truncated file if writing fails partway through.
+// writeScaffoldFileAtomic publishes one rendered file by replacing the
+// destination with a fully written temporary file from the same directory.
+// This prevents readers from observing a truncated file if writing fails.
 func writeScaffoldFileAtomic(path string, content []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".iket-scaffold-*")
@@ -33,7 +33,7 @@ func writeScaffoldFileAtomic(path string, content []byte, mode os.FileMode) erro
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temporary scaffold file for %s: %w", path, err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := replaceScaffoldFile(tmpPath, path); err != nil {
 		return fmt.Errorf("publish scaffold file %s: %w", path, err)
 	}
 	return nil
