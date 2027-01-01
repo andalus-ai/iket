@@ -23,11 +23,17 @@ func (api *ManagementAPI) enrollmentRateLimitMiddleware(next http.Handler) http.
 		api.mu.RLock()
 		limiter := api.enrollmentRateLimiter
 		var trustedProxyCIDRs []string
+		enabled := false
 		if api.security != nil {
+			enabled = api.security.EnrollmentRateLimit.Enabled
 			trustedProxyCIDRs = append(trustedProxyCIDRs, api.security.TrustedProxyCIDRs...)
 		}
 		api.mu.RUnlock()
 		if limiter == nil {
+			if enabled {
+				http.Error(w, "enrollment protection unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
