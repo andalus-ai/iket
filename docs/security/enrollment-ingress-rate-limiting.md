@@ -23,7 +23,9 @@ storage:
 
 The example allows an initial burst of five requests per client address and
 refills at 0.1 requests per second (one token every ten seconds). If omitted,
-the rate and burst default to 0.1 and 5 respectively. The limiter applies to
+the rate and burst default to 0.1 and 5 respectively. Configured rates must
+allow at least one request per hour and cannot exceed 1,000 requests per
+second; burst is bounded from 1 through 1,000. The limiter applies to
 every `POST /api/v1/enroll` request, including malformed payloads and invalid
 tokens; CORS preflight and other methods are not charged.
 
