@@ -1,0 +1,23 @@
+//go:build windows
+
+package main
+
+import "golang.org/x/sys/windows"
+
+// replaceScaffoldFile uses MoveFileEx with replacement enabled. The temporary
+// file is created beside the destination, keeping the operation on one volume.
+func replaceScaffoldFile(source, destination string) error {
+	sourcePath, err := windows.UTF16PtrFromString(source)
+	if err != nil {
+		return err
+	}
+	destinationPath, err := windows.UTF16PtrFromString(destination)
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(
+		sourcePath,
+		destinationPath,
+		windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH,
+	)
+}

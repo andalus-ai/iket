@@ -28,6 +28,8 @@ jobs:
       run: CGO_ENABLED=0 go build -o iket ./cmd/iket-cli
     - name: Test all packages
       run: CGO_ENABLED=0 go test ./...
+    - name: Cross-compile Windows CLI tests
+      run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o /tmp/iket-cli-windows.test.exe ./cmd/iket-cli
     - name: Checkout website contract
       uses: actions/checkout@v4
       with:
