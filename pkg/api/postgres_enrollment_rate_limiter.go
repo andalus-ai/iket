@@ -42,6 +42,9 @@ func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, bur
 	if dsn == "" {
 		return nil, errors.New("PostgreSQL DSN is required for enrollment rate limiting")
 	}
+	if math.IsNaN(requestsPerSecond) || math.IsInf(requestsPerSecond, 0) {
+		return nil, errors.New("enrollment rate limit requests per second must be finite")
+	}
 	if requestsPerSecond <= 0 {
 		return nil, errors.New("enrollment rate limit requests per second must be positive")
 	}
@@ -50,6 +53,9 @@ func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, bur
 	}
 	if requestsPerSecond < 1.0/3600 {
 		return nil, errors.New("enrollment rate limit must allow at least one request per hour")
+	}
+	if requestsPerSecond > 1000 {
+		return nil, errors.New("enrollment rate limit requests per second must not exceed 1000")
 	}
 	if burst > 1000 {
 		return nil, errors.New("enrollment rate limit burst must not exceed 1000")
