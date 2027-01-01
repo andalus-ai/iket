@@ -180,6 +180,7 @@ func (api *ManagementAPI) RegisterEnrollmentRoutes(router *mux.Router) {
 	// Enrollment is a separate listener and has its own opt-in origin policy.
 	// No browser origin is trusted unless explicitly configured.
 	v1.Use(api.enrollmentCORSMiddleware)
+	v1.Use(api.enrollmentRateLimitMiddleware)
 	v1.Handle("/enroll", http.NotFoundHandler()).Methods(http.MethodOptions)
 	v1.HandleFunc("/enroll", api.enrollClientCertificate).Methods(http.MethodPost)
 }
