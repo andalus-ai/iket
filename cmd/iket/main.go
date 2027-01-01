@@ -501,6 +501,29 @@ func main() {
 	// Create and register management API
 	managementAPI := api.NewManagementAPI(gw, logger, plugin.DefaultRegistry)
 	managementAPI.SetSecurityConfig(cfg.Security)
+	if cfg.Security.EnrollmentRateLimit.Enabled {
+		if storageSettings.EffectiveMode() != config.StorageModePostgres {
+			logger.Fatal("Enrollment rate limiting requires PostgreSQL-backed storage", logging.String("storage", storageSettings.EffectiveMode()))
+		}
+		limiter, limiterErr := api.NewPostgresEnrollmentRateLimiter(
+			storageSettings.PostgresURL,
+			cfg.Security.EnrollmentRateLimit.EffectiveRequestsPerSecond(),
+			cfg.Security.EnrollmentRateLimit.EffectiveBurst(),
+		)
+		if limiterErr != nil {
+			logger.Fatal("Failed to initialize shared enrollment rate limiter", logging.Error(limiterErr))
+		}
+		managementAPI.SetEnrollmentRateLimiter(limiter)
+		defer func() {
+			if closeErr := limiter.Close(); closeErr != nil {
+				logger.Error("Failed to close enrollment rate limiter", closeErr)
+			}
+		}()
+		logger.Info("Shared enrollment rate limiting enabled",
+			logging.Float64("requests_per_second", cfg.Security.EnrollmentRateLimit.EffectiveRequestsPerSecond()),
+			logging.Int("burst", cfg.Security.EnrollmentRateLimit.EffectiveBurst()),
+		)
+	}
 	managementAPI.RegisterRoutes(gw.GetRouter())
 	if err := api.ValidateManagementRoutePolicies(gw.GetRouter()); err != nil {
 		logger.Fatal("Management API route permissions are invalid", logging.Error(err))
