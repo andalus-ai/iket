@@ -27,15 +27,15 @@ type EnrollmentRateLimiter interface {
 // atomic PostgreSQL UPSERT per request. Client addresses are HMACed before
 // persistence; raw addresses are never stored in the limiter table.
 type PostgresEnrollmentRateLimiter struct {
-	db       *sql.DB
-	key      []byte
-	rate     float64
-	burst    float64
+	db               *sql.DB
+	key              []byte
+	rate             float64
+	burst            float64
 	retentionSeconds int64
-	stop     chan struct{}
-	done     chan struct{}
-	close    sync.Once
-	closeErr error
+	stop             chan struct{}
+	done             chan struct{}
+	close            sync.Once
+	closeErr         error
 }
 
 func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, burst int) (*PostgresEnrollmentRateLimiter, error) {
