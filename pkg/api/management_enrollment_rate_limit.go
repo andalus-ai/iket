@@ -38,9 +38,15 @@ func (api *ManagementAPI) enrollmentRateLimitMiddleware(next http.Handler) http.
 			return
 		}
 		clientAddress := clientip.Resolve(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), trustedProxies)
-		if net.ParseIP(clientAddress) == nil {
+		parsedClientIP := net.ParseIP(clientAddress)
+		if parsedClientIP == nil {
 			http.Error(w, "enrollment protection unavailable", http.StatusServiceUnavailable)
 			return
+		}
+		if ipv4 := parsedClientIP.To4(); ipv4 != nil {
+			clientAddress = ipv4.String()
+		} else {
+			clientAddress = parsedClientIP.String()
 		}
 
 		allowed, err := limiter.Allow(r.Context(), clientAddress)
