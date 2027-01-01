@@ -1,7 +1,7 @@
 package api
 
 import (
-	"net"
+	"net/netip"
 	"net/http"
 
 	"github.com/bhangun/iket/pkg/core/clientip"
@@ -44,16 +44,12 @@ func (api *ManagementAPI) enrollmentRateLimitMiddleware(next http.Handler) http.
 			return
 		}
 		clientAddress := clientip.Resolve(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), trustedProxies)
-		parsedClientIP := net.ParseIP(clientAddress)
-		if parsedClientIP == nil {
+		parsedClientIP, parseErr := netip.ParseAddr(clientAddress)
+		if parseErr != nil {
 			http.Error(w, "enrollment protection unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if ipv4 := parsedClientIP.To4(); ipv4 != nil {
-			clientAddress = ipv4.String()
-		} else {
-			clientAddress = parsedClientIP.String()
-		}
+		clientAddress = parsedClientIP.WithZone("").Unmap().String()
 
 		allowed, err := limiter.Allow(r.Context(), clientAddress)
 		if err != nil {
