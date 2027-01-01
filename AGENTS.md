@@ -91,7 +91,6 @@ Avoid:
 - Document public interfaces, security assumptions, lifecycle, concurrency, and failure semantics.
 - Keep this guide current when repository architecture or engineering conventions materially change.
 
-
 ## Plugin resource lifecycle
 
 - Keep `engine.PhasePlugin` backward compatible; resource-owning plugins may implement the optional `Close() error` capability.
@@ -110,8 +109,6 @@ Avoid:
 - Preserve prior generations for rollback. Do not delete generations without checking all context references.
 - This lifecycle does not imply gateway-side revocation, server certificate rotation, or CA trust-overlap support.
 
-
-
 ## Managed certificate rollback and retention
 
 - Keep generation identifiers strictly validated before constructing filesystem paths; never accept arbitrary relative paths from CLI arguments.
@@ -120,7 +117,6 @@ Avoid:
 - On verification failure, leave the entire context entry unchanged, including its server URL, strictness, and active-context selection.
 - Inventory references across every saved CLI context before any future cleanup; a partial CA/cert/key reference is still a reference and must prevent deletion.
 - Treat inventory as diagnostic only. Do not delete generations or imply local inspection proves server-side revocation/trust.
-
 
 ## Managed certificate generation cleanup invariant
 
@@ -132,7 +128,6 @@ Avoid:
 - Keep dry-run output explicit about retained, protected, and deletion candidates. Report partial cleanup failures; never claim all files were removed if an individual deletion failed.
 - Cleanup is local retention hygiene only. It does not revoke certificates or alter gateway-side trust, and it cannot provide an atomic transaction with other concurrently running CLI processes.
 
-
 ## CLI configuration persistence invariant
 
 - Persist `~/.iket/cli-config.yaml` by same-directory temporary file, file sync, close, atomic rename, and containing-directory sync; never write the destination in place.
@@ -140,7 +135,6 @@ Avoid:
 - Reject a symlink/non-directory config directory and reject a symlink or non-regular config file.
 - Treat only a missing config file as first-run state; surface other filesystem read errors.
 - Atomic publication prevents partial YAML files but does not serialize concurrent cross-process read/modify/write operations. Do not claim lost-update protection.
-
 
 ## Managed certificate storage paths
 
@@ -150,7 +144,6 @@ Avoid:
 - Test symlinks at each parent level (`.iket`, `certs`, and `contexts`) and verify no certificate files are written outside the managed root.
 - Document that path validation does not eliminate hostile concurrent path-replacement races; do not claim full directory-handle-relative filesystem safety.
 
-
 ## Managed certificate read and rollback paths
 
 - Validate every existing path component below the trusted home directory before generation inventory or rollback; read-only commands must not create or chmod directories as a side effect.
@@ -158,7 +151,6 @@ Avoid:
 - Do not invoke gateway verification or mutate saved context state until the managed root and selected generation files pass local path and identity validation.
 - Staged-generation cleanup must validate the managed root, require an exact generated directory name, and reject symlinked generation directories before removal.
 - Keep the documented boundary: path checks do not eliminate hostile concurrent path-replacement races.
-
 
 ## CLI configuration transactions
 
@@ -170,7 +162,6 @@ Avoid:
 - Preserve atomic temp-file publication and directory syncing inside the transaction. Do not add network, telemetry, or gateway calls to the config lock critical section.
 - Test concurrent updates, symlink rejection, lock permissions, and the complete CLI test suite.
 
-
 ## Server scaffold filesystem boundaries
 
 - Validate the selected scaffold root and each managed child directory (config, certs, and logs) with Lstat before applying permissions or writing generated files.
@@ -178,10 +169,9 @@ Avoid:
 - Use Lstat for overwrite preflight so dangling symlinks count as existing destinations, and surface filesystem inspection errors other than not-exist.
 - Path-component checks do not eliminate hostile concurrent path-replacement races. Do not claim directory-handle-relative race safety.
 
-
 ## Server scaffold file publication
 
-- Publish each generated scaffold file from a temporary file in the destination directory; set its final mode before publication, write and sync the complete contents, close it, then rename it into place.
+- Publish each generated scaffold file from a temporary file in the destination directory; set its final mode before publication, write and sync the complete contents, close it, then use the platform replacement primitive (Unix rename; Windows MoveFileEx with replacement enabled).
 - Remove temporary files on every failure path.
-- Keep secret files at 0600 and ordinary generated files at 0644.
+- Keep secret files at 0600 and ordinary generated files at 0644 on platforms with POSIX permission semantics; Windows permissions are governed by inherited directory/file ACLs and are not equivalent to POSIX modes.
 - Atomic publication is per file, not a transaction across the complete scaffold. A later file failure can leave earlier files successfully updated; report this limitation accurately.
