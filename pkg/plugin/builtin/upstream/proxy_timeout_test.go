@@ -83,6 +83,52 @@ func TestInitializeRejectsInvalidTimeoutWithoutChangingCurrentSettings(t *testin
 	}
 }
 
+func TestInitializeRejectsLaterInvalidSettingWithoutPartialMutation(t *testing.T) {
+	plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+	t.Cleanup(func() { _ = plugin.Close() })
+
+	if err := plugin.Initialize(map[string]interface{}{
+		"enabled": true,
+		"preserve_host": false,
+		"strip_path": false,
+		"add_forwarded_headers": true,
+		"request_timeout": "3s",
+		"max_idle_conns": float64(120),
+	}); err != nil {
+		t.Fatalf("initialize baseline: %v", err)
+	}
+
+	beforeTransport := plugin.transport
+	beforeTimeout := plugin.requestTimeout
+	beforeEnabled := plugin.enabled
+	beforePreserveHost := plugin.preserveHost
+	beforeStripPath := plugin.stripPath
+	beforeForwardedHeaders := plugin.addForwardedHeaders
+	beforeIdleConns := plugin.maxIdleConns
+
+	err := plugin.Initialize(map[string]interface{}{
+		"enabled": false,
+		"preserve_host": true,
+		"strip_path": true,
+		"add_forwarded_headers": false,
+		"request_timeout": "2s",
+		"max_idle_conns": float64(0),
+	})
+	if err == nil {
+		t.Fatal("expected invalid pool setting to reject the complete configuration")
+	}
+
+	if plugin.transport != beforeTransport ||
+		plugin.requestTimeout != beforeTimeout ||
+		plugin.enabled != beforeEnabled ||
+		plugin.preserveHost != beforePreserveHost ||
+		plugin.stripPath != beforeStripPath ||
+		plugin.addForwardedHeaders != beforeForwardedHeaders ||
+		plugin.maxIdleConns != beforeIdleConns {
+		t.Fatal("rejected configuration partially mutated active proxy settings")
+	}
+}
+
 func TestProxyUsesExecutionDeadlineForUpstreamRequest(t *testing.T) {
 	started := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
