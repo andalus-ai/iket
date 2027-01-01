@@ -21,7 +21,7 @@ func TestEnrollmentRateLimitRequiresPostgresStorage(t *testing.T) {
 func TestEnrollmentRateLimitAcceptsPostgresStorage(t *testing.T) {
 	cfg := &Config{
 		Server: ServerConfig{Port: 8080},
-		Security: SecurityConfig{EnrollmentRateLimit: EnrollmentRateLimitConfig{
+		Security: SecurityConfig{TLS: TLSConfig{Enabled: true, EnrollmentPort: 9443}, EnrollmentRateLimit: EnrollmentRateLimitConfig{
 			Enabled: true, RequestsPerSecond: 0.1, Burst: 5,
 		}},
 		Storage: StorageConfig{Mode: StorageModePostgres, PostgresURL: "postgres://iket:secret@localhost:5432/iket?sslmode=disable"},
