@@ -13,11 +13,12 @@ import (
 
 // ManagementAPI provides REST endpoints for gateway management.
 type ManagementAPI struct {
-	gateway  *runtime.Gateway
-	backendTelemetry BackendTelemetryProvider
-	logger   *logging.Logger
-	registry *plugin.Registry
-	security *config.SecurityConfig
+	gateway               *runtime.Gateway
+	backendTelemetry      BackendTelemetryProvider
+	logger                *logging.Logger
+	registry              *plugin.Registry
+	security              *config.SecurityConfig
+	enrollmentRateLimiter EnrollmentRateLimiter
 	// managementPolicies is the immutable method + route-template authorization
 	// registry populated by RegisterRoutes before the server starts.
 	managementPolicies map[string]string
