@@ -20,6 +20,10 @@ jobs:
       run: bash -n scripts/install.sh
     - name: Test installer preflight validation
       run: bash tests/installer_preflight_test.sh
+    - name: Verify Go module files are tidy
+      run: |
+        go mod tidy
+        git diff --exit-code -- go.mod go.sum
     - name: Test OpenAPI tooling
       run: go test ./plugins/openapi ./cmd/iket-cli
     - name: Build server
