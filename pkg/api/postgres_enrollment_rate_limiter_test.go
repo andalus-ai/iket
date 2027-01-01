@@ -1,0 +1,64 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestPostgresEnrollmentRateLimiterConcurrentBudget(t *testing.T) {
+	dsn := os.Getenv("IKET_TEST_POSTGRES_URL")
+	if dsn == "" {
+		t.Skip("IKET_TEST_POSTGRES_URL is not configured")
+	}
+
+	limiter, err := NewPostgresEnrollmentRateLimiter(dsn, 0.00001, 7)
+	if err != nil {
+		t.Fatalf("initialize PostgreSQL enrollment limiter: %v", err)
+	}
+	defer limiter.Close()
+
+	key := fmt.Sprintf("integration-test-%d", time.Now().UnixNano())
+	var allowed atomic.Int32
+	const requests = 64
+	var wg sync.WaitGroup
+	errs := make(chan error, requests)
+	for i := 0; i < requests; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, allowErr := limiter.Allow(context.Background(), key)
+			if allowErr != nil {
+				errs <- allowErr
+				return
+			}
+			if ok {
+				allowed.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for allowErr := range errs {
+		t.Errorf("rate-limit decision failed: %v", allowErr)
+	}
+	if got := allowed.Load(); got != 7 {
+		t.Fatalf("allowed %d concurrent requests, want exactly 7", got)
+	}
+}
+
+func TestPostgresEnrollmentRateLimiterRejectsInvalidConstruction(t *testing.T) {
+	if _, err := NewPostgresEnrollmentRateLimiter("", 1, 1); err == nil {
+		t.Fatal("expected missing DSN to fail")
+	}
+	if _, err := NewPostgresEnrollmentRateLimiter("postgres://invalid", 0, 1); err == nil {
+		t.Fatal("expected non-positive rate to fail")
+	}
+	if _, err := NewPostgresEnrollmentRateLimiter("postgres://invalid", 1, 0); err == nil {
+		t.Fatal("expected zero burst to fail")
+	}
+}
