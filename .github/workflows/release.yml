@@ -281,6 +281,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
+      # Fetch the maintained, tested installer separately from the legacy
+      # generated script below so the release asset matches the documented
+      # checksum-verifying installation path.
+      - name: Checkout maintained installer
+        uses: actions/checkout@v4
+        with:
+          path: source
+
       - name: Get version
         id: get_version
         run: |
@@ -421,3 +429,11 @@ jobs:
           # So we'll just make sure the script is available in the repo
           mkdir -p scripts
           cp install.sh scripts/install.sh
+      
+      - name: Upload maintained installer to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$VERSION" source/scripts/install.sh \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
