@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -30,6 +31,7 @@ type PostgresEnrollmentRateLimiter struct {
 	key      []byte
 	rate     float64
 	burst    float64
+	retentionSeconds int64
 	stop     chan struct{}
 	done     chan struct{}
 	close    sync.Once
@@ -45,6 +47,12 @@ func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, bur
 	}
 	if burst < 1 {
 		return nil, errors.New("enrollment rate limit burst must be at least one")
+	}
+	if requestsPerSecond < 1.0/3600 {
+		return nil, errors.New("enrollment rate limit must allow at least one request per hour")
+	}
+	if burst > 1000 {
+		return nil, errors.New("enrollment rate limit burst must not exceed 1000")
 	}
 
 	db, err := sql.Open("pgx", dsn)
@@ -72,12 +80,6 @@ CREATE TABLE IF NOT EXISTS iket_enrollment_rate_limit_buckets (
 		return nil, fmt.Errorf("initialize enrollment rate-limit table: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-ALTER TABLE iket_enrollment_rate_limit_buckets
-ADD COLUMN IF NOT EXISTS last_allowed BOOLEAN NOT NULL DEFAULT TRUE`); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("migrate enrollment rate-limit table: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, `
 CREATE INDEX IF NOT EXISTS idx_iket_enrollment_rate_limit_updated_at
 ON iket_enrollment_rate_limit_buckets(updated_at)`); err != nil {
 		_ = db.Close()
@@ -88,11 +90,16 @@ ON iket_enrollment_rate_limit_buckets(updated_at)`); err != nil {
 	// use this PostgreSQL store. Derive a stable HMAC key without adding another
 	// secret that operators must provision and rotate.
 	key := sha256.Sum256([]byte("iket/enrollment-rate-limit/v1:" + dsn))
+	retentionSeconds := int64(math.Ceil(float64(burst) / requestsPerSecond))
+	if retentionSeconds < int64((24*time.Hour).Seconds()) {
+		retentionSeconds = int64((24 * time.Hour).Seconds())
+	}
 	limiter := &PostgresEnrollmentRateLimiter{
 		db:    db,
 		key:   key[:],
 		rate:  requestsPerSecond,
 		burst: float64(burst),
+		retentionSeconds: retentionSeconds,
 		stop:  make(chan struct{}),
 		done:  make(chan struct{}),
 	}
@@ -166,7 +173,7 @@ func (l *PostgresEnrollmentRateLimiter) cleanupLoop() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			_, _ = l.db.ExecContext(ctx, `
 DELETE FROM iket_enrollment_rate_limit_buckets
-WHERE updated_at < clock_timestamp() - INTERVAL '24 hours'`)
+WHERE updated_at < clock_timestamp() - ($1 * INTERVAL '1 second')`, l.retentionSeconds)
 			cancel()
 		}
 	}
