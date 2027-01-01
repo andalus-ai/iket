@@ -133,13 +133,15 @@ remaining validity to issue a usable certificate.
 The enrollment and certificate-upload handlers cap JSON request bodies at
 64 KiB. This bounds CSR parsing and prevents unbounded request-body allocation.
 
-The enrollment listener should also be protected by an ingress or network
-edge rate limit, especially for invalid-token attempts. The current token
-claim is cross-process safe on a shared filesystem with atomic rename, but an
-in-process per-IP limiter would not be a reliable fleet-wide abuse control. Do
-not treat CORS as a rate limit or authentication mechanism. See the
-[enrollment ingress rate-limiting guide](enrollment-ingress-rate-limiting.md)
-for an Nginx example and the required network-isolation boundaries.
+The enrollment listener supports an opt-in PostgreSQL-backed token-bucket
+limiter for fleet-wide request enforcement. It is enabled through
+`security.enrollmentRateLimit`, requires PostgreSQL storage shared by every
+enrollment replica, and fails closed with HTTP 503 when the store is
+unavailable. Requests over budget receive HTTP 429. Keep an ingress or network
+edge rate limit as an additional control against connection and TLS-handshake
+resource exhaustion; do not treat CORS as a rate limit or authentication
+mechanism. See the [enrollment ingress rate-limiting guide](enrollment-ingress-rate-limiting.md)
+for configuration, operational requirements, and an Nginx example.
 
 ## Audit events and secrets
 
