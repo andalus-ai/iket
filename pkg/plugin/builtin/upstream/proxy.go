@@ -139,6 +139,14 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	tlsHandshakeTimeout := p.tlsHandshakeTimeout
 	responseHeaderTimeout := p.responseHeaderTimeout
 
+	// Validate retry configuration before mutating any active proxy settings.
+	// This prevents malformed retry values from being silently ignored or
+	// truncated and ensures invalid retry configuration fails at startup.
+	maxRetries, err := configuredPoolLimit(config, "max_retries", p.maxRetries, 0, maxConfiguredRetries)
+	if err != nil {
+		return err
+	}
+
 	// Preserve the legacy timeout setting as an alias for both the total
 	// plugin request budget and response-header wait. Explicit settings below
 	// take precedence when both old and new keys are supplied.
@@ -262,10 +270,8 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	}
 	p.idleConnTimeout = idleConnTimeout
 
-	// Retry configuration
-	if maxRetries, ok := config["max_retries"].(float64); ok {
-		p.maxRetries = int(maxRetries)
-	}
+	// Retry configuration was validated before applying other settings.
+	p.maxRetries = maxRetries
 
 	// Reinitialize transport with new settings
 	p.initializeTransport()

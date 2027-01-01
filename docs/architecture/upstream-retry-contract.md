@@ -17,10 +17,22 @@ POST, PATCH, CONNECT, and unknown methods are not retried automatically. A repla
 
 The request body must also be replayable. A bodyless request (including Go's http.NoBody) is replay-safe. When a non-empty body exists but the request has no GetBody function, Iket makes only one attempt.
 
+## Configuration
+
+Set `max_retries` under the upstream proxy plugin. The default is `0` (no retries).
+
+```yaml
+plugins:
+  upstream_proxy:
+    max_retries: 2
+```
+
+The value must be an integer in the inclusive range `0..5`. Invalid values fail plugin initialization so a deployment does not start with a different retry policy than the operator configured.
+
 ## Bounds
 
-- Configured retries are capped at five (six total attempts including the first request).
-- Negative retry counts fail the request rather than producing a zero-attempt loop.
+- `max_retries` defaults to `0` and accepts an integer from `0` through `5` (six total attempts including the first request).
+- Retry configuration is validated during plugin initialization. Negative, fractional, non-finite, non-integer, and above-cap values fail initialization; they are not silently ignored or truncated.
 - Retry backoff is exponential, starts at 100 ms, and is bounded by the retry-count cap.
 - Each attempt buffers at most 1 MiB of response data while deciding whether to retry.
 - If a response exceeds the buffer limit, Iket commits the buffered prefix and streams the remainder. That response is not retried.
