@@ -29,6 +29,10 @@ security:
     autoGenerate: true
     generateSharedClient: false
   enableBasicAuth: true
+  enrollmentRateLimit:
+    enabled: true
+    requestsPerSecond: 0.1
+    burst: 5
   basicAuthUsers:
     admin: "change-this-password"
   mutationPolicy:
