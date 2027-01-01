@@ -138,6 +138,10 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 	connectTimeout := p.connectTimeout
 	tlsHandshakeTimeout := p.tlsHandshakeTimeout
 	responseHeaderTimeout := p.responseHeaderTimeout
+	enabled := p.enabled
+	preserveHost := p.preserveHost
+	stripPath := p.stripPath
+	addForwardedHeaders := p.addForwardedHeaders
 
 	// Validate retry configuration before mutating any active proxy settings.
 	// This prevents malformed retry values from being silently ignored or
@@ -175,31 +179,21 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 			*setting.target = parsed
 		}
 	}
-	p.requestTimeout = requestTimeout
-	p.connectTimeout = connectTimeout
-	p.tlsHandshakeTimeout = tlsHandshakeTimeout
-	p.responseHeaderTimeout = responseHeaderTimeout
-
-	// Enabled flag
-	if enabled, ok := config["enabled"].(bool); ok {
-		p.enabled = enabled
+	// Parse feature flags into local values. No active settings are changed
+	// until every duration, limit, and health policy below has been validated.
+	if value, ok := config["enabled"].(bool); ok {
+		enabled = value
 	} else {
-		p.enabled = true // Default to enabled
+		enabled = true // Preserve the established default when omitted or mistyped.
 	}
-
-	// Preserve host header
-	if preserveHost, ok := config["preserve_host"].(bool); ok {
-		p.preserveHost = preserveHost
+	if value, ok := config["preserve_host"].(bool); ok {
+		preserveHost = value
 	}
-
-	// Strip path prefix
-	if stripPath, ok := config["strip_path"].(bool); ok {
-		p.stripPath = stripPath
+	if value, ok := config["strip_path"].(bool); ok {
+		stripPath = value
 	}
-
-	// Add X-Forwarded-* headers
-	if addHeaders, ok := config["add_forwarded_headers"].(bool); ok {
-		p.addForwardedHeaders = addHeaders
+	if value, ok := config["add_forwarded_headers"].(bool); ok {
+		addForwardedHeaders = value
 	}
 
 	// Connection pool settings are parsed before assignment so invalid
@@ -252,6 +246,16 @@ func (p *UpstreamProxyPlugin) Initialize(config map[string]interface{}) error {
 			return fmt.Errorf("invalid upstream proxy idle_conn_timeout: %w", err)
 		}
 	}
+	// Commit the fully validated configuration atomically while holding p.mu.
+	p.requestTimeout = requestTimeout
+	p.connectTimeout = connectTimeout
+	p.tlsHandshakeTimeout = tlsHandshakeTimeout
+	p.responseHeaderTimeout = responseHeaderTimeout
+	p.enabled = enabled
+	p.preserveHost = preserveHost
+	p.stripPath = stripPath
+	p.addForwardedHeaders = addForwardedHeaders
+
 	p.outlierPolicy = backendpool.OutlierPolicy{LatencyThreshold: outlierThreshold, ConsecutiveSlowResponses: outlierConsecutive, Cooldown: outlierCooldown}
 	p.healthPolicy = backendpool.HealthPolicy{
 		FailureThreshold: backendFailureThreshold,

@@ -56,6 +56,10 @@ The response buffer is per in-flight request. The 1 MiB limit is not a global me
 - Retry count and retryable status policy are snapshotted for the duration of an individual request so a reload cannot change its retry budget halfway through that request.
 - Shutdown closes idle connections on the active transport. The runtime must stop accepting new work and drain in-flight requests before plugin teardown if graceful shutdown is required.
 
+## Configuration reload atomicity
+
+Initialization parses and validates the complete candidate configuration before applying it. If any duration, pool limit, retry value, or backend health/outlier setting is invalid, initialization returns an error and leaves the active settings and transport unchanged. A successful reload applies the validated settings under the plugin configuration lock and then installs the replacement transport.
+
 ## Connection pool limits
 
 The proxy uses one reusable Go HTTP transport per plugin instance. Pool limits are applied per upstream host:
