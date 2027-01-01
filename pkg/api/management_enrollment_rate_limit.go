@@ -1,11 +1,9 @@
 package api
 
 import (
-	"context"
 	"net"
 	"net/http"
 
-	"github.com/bhangun/iket/pkg/config"
 	"github.com/bhangun/iket/pkg/core/clientip"
 )
 
@@ -60,5 +58,3 @@ func (api *ManagementAPI) enrollmentRateLimitMiddleware(next http.Handler) http.
 }
 
 var _ EnrollmentRateLimiter = (*PostgresEnrollmentRateLimiter)(nil)
-var _ = context.Background
-var _ = config.SecurityConfig{}
