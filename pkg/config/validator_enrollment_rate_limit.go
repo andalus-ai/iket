@@ -31,5 +31,8 @@ func validateEnrollmentRateLimit(cfg *Config) error {
 	if cfg.Storage.EffectiveMode() != StorageModePostgres {
 		return fmt.Errorf("security.enrollmentRateLimit.enabled requires storage.mode=postgres for shared enforcement")
 	}
+	if !cfg.Security.TLS.Enabled || cfg.Security.TLS.EffectiveEnrollmentPort() <= 0 {
+		return fmt.Errorf("security.enrollmentRateLimit.enabled requires an enabled TLS enrollment listener")
+	}
 	return nil
 }
