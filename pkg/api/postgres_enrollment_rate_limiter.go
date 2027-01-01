@@ -173,7 +173,7 @@ func (l *PostgresEnrollmentRateLimiter) cleanupLoop() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			_, _ = l.db.ExecContext(ctx, `
 DELETE FROM iket_enrollment_rate_limit_buckets
-WHERE updated_at < clock_timestamp() - ($1 * INTERVAL '1 second')`, l.retentionSeconds)
+WHERE updated_at < clock_timestamp() - ($1::double precision * INTERVAL '1 second')`, float64(l.retentionSeconds))
 			cancel()
 		}
 	}
