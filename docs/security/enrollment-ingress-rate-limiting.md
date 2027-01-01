@@ -35,14 +35,16 @@ error returns HTTP 503 and enrollment is not attempted. A denied request
 returns HTTP 429 so clients should apply bounded exponential backoff. There is no in-memory fallback and no
 fail-open path.
 
-All replicas must use the same PostgreSQL database and the same exact
-PostgreSQL connection string so client buckets resolve identically. The
-database role needs permission to create the limiter table/index on first
-startup and to read, insert, update, and delete limiter rows afterward. The
-table stores HMACs of client addresses rather than raw IP addresses. The HMAC
-key is derived from the configured PostgreSQL DSN; rotating or changing that
-DSN resets the effective client buckets and should be treated as a limiter
-state reset. Stale buckets are cleaned up periodically.
+All replicas must use the same PostgreSQL database, the same exact
+PostgreSQL connection string, and identical rate/burst settings so client
+buckets resolve and refill consistently. Rate/burst settings are startup-only;
+coordinate changes and restart every replica so no instance continues enforcing
+an old policy. The database role needs permission to create the limiter
+table/index on first startup and to read, insert, update, and delete limiter
+rows afterward. The table stores HMACs of client addresses rather than raw IP
+addresses. The HMAC key is derived from the configured PostgreSQL DSN; rotating
+or changing that DSN resets the effective client buckets and should be treated
+as a limiter state reset. Stale buckets are cleaned up periodically.
 
 The client address is resolved using the direct socket peer by default.
 Forwarded addresses are considered only when the direct peer is included in
