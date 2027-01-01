@@ -150,3 +150,21 @@ func TestEnrollmentRateLimitMiddlewareCanonicalizesMappedIPv4(t *testing.T) {
 		t.Fatalf("status=%d key=%q, want canonical IPv4 key", rec.Code, limiter.key)
 	}
 }
+
+func TestEnrollmentRateLimitMiddlewareFailsClosedWhenEnabledWithoutLimiter(t *testing.T) {
+	api := &ManagementAPI{
+		security: &config.SecurityConfig{EnrollmentRateLimit: config.EnrollmentRateLimitConfig{Enabled: true}},
+	}
+	handler := api.enrollmentRateLimitMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("downstream handler must not run")
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/enroll", nil)
+	req.RemoteAddr = "192.0.2.10:4567"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d, want 503", rec.Code)
+	}
+}
