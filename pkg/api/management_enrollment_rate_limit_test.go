@@ -133,3 +133,20 @@ func TestEnrollmentRateLimitMiddlewareDoesNotLimitOtherMethods(t *testing.T) {
 		t.Fatalf("status=%d key=%q, want 204 and no limiter call", rec.Code, limiter.key)
 	}
 }
+
+func TestEnrollmentRateLimitMiddlewareCanonicalizesMappedIPv4(t *testing.T) {
+	limiter := &fakeEnrollmentRateLimiter{allowed: true}
+	api := &ManagementAPI{enrollmentRateLimiter: limiter}
+	handler := api.enrollmentRateLimitMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/enroll", nil)
+	req.RemoteAddr = "[::ffff:192.0.2.10]:4567"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent || limiter.key != "192.0.2.10" {
+		t.Fatalf("status=%d key=%q, want canonical IPv4 key", rec.Code, limiter.key)
+	}
+}
