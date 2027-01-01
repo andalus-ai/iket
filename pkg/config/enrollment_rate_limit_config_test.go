@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,8 @@ func TestEnrollmentRateLimitRejectsUnsafeValues(t *testing.T) {
 		want string
 	}{
 		{"negative rate", EnrollmentRateLimitConfig{RequestsPerSecond: -1}, "must not be negative"},
+		{"NaN rate", EnrollmentRateLimitConfig{RequestsPerSecond: math.NaN()}, "must be finite"},
+		{"infinite rate", EnrollmentRateLimitConfig{RequestsPerSecond: math.Inf(1)}, "must be finite"},
 		{"negative burst", EnrollmentRateLimitConfig{Burst: -1}, "must not be negative"},
 		{"too slow rate", EnrollmentRateLimitConfig{RequestsPerSecond: 0.000001}, "at least one request per hour"},
 		{"excessive rate", EnrollmentRateLimitConfig{RequestsPerSecond: 1001}, "must not exceed 1000"},
