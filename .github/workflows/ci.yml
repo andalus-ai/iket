@@ -47,3 +47,16 @@ jobs:
         name: openapi-contract-reports
         path: reports/openapi
         if-no-files-found: ignore
+
+  windows-scaffold-replacement:
+    name: Windows scaffold replacement test
+    runs-on: windows-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.26.0'
+    - name: Test atomic scaffold replacement
+      run: go test -mod=mod ./cmd/iket-cli -run '^TestWriteScaffoldFileAtomicReplacesExistingFile$' -count=1
