@@ -168,3 +168,20 @@ func TestEnrollmentRateLimitMiddlewareFailsClosedWhenEnabledWithoutLimiter(t *te
 		t.Fatalf("status=%d, want 503", rec.Code)
 	}
 }
+
+func TestEnrollmentRateLimitMiddlewareRemovesIPv6ZoneFromBucketKey(t *testing.T) {
+	limiter := &fakeEnrollmentRateLimiter{allowed: true}
+	api := &ManagementAPI{enrollmentRateLimiter: limiter}
+	handler := api.enrollmentRateLimitMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/enroll", nil)
+	req.RemoteAddr = "[fe80::1%en0]:4567"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent || limiter.key != "fe80::1" {
+		t.Fatalf("status=%d key=%q, want zone-free IPv6 key", rec.Code, limiter.key)
+	}
+}
