@@ -75,21 +75,9 @@ func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, bur
 		_ = db.Close()
 		return nil, fmt.Errorf("connect enrollment rate-limit database: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-CREATE TABLE IF NOT EXISTS iket_enrollment_rate_limit_buckets (
-	bucket_key TEXT PRIMARY KEY,
-	tokens DOUBLE PRECISION NOT NULL,
-	updated_at TIMESTAMPTZ NOT NULL,
-	last_allowed BOOLEAN NOT NULL
-)`); err != nil {
+	if err := initializePostgresEnrollmentRateLimiterSchema(ctx, db); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("initialize enrollment rate-limit table: %w", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-CREATE INDEX IF NOT EXISTS idx_iket_enrollment_rate_limit_updated_at
-ON iket_enrollment_rate_limit_buckets(updated_at)`); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("initialize enrollment rate-limit cleanup index: %w", err)
+		return nil, err
 	}
 
 	// The DSN is already a deployment-wide secret shared by all replicas that
@@ -111,6 +99,39 @@ ON iket_enrollment_rate_limit_buckets(updated_at)`); err != nil {
 	}
 	go limiter.cleanupLoop()
 	return limiter, nil
+}
+
+
+func initializePostgresEnrollmentRateLimiterSchema(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin enrollment rate-limit schema transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Serialize first-startup DDL across replicas. The transaction-scoped
+	// advisory lock is released automatically on commit or rollback.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(0x494B4554454E524C)); err != nil {
+		return fmt.Errorf("lock enrollment rate-limit schema: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS iket_enrollment_rate_limit_buckets (
+	bucket_key TEXT PRIMARY KEY,
+	tokens DOUBLE PRECISION NOT NULL,
+	updated_at TIMESTAMPTZ NOT NULL,
+	last_allowed BOOLEAN NOT NULL
+)`); err != nil {
+		return fmt.Errorf("initialize enrollment rate-limit table: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+CREATE INDEX IF NOT EXISTS idx_iket_enrollment_rate_limit_updated_at
+ON iket_enrollment_rate_limit_buckets(updated_at)`); err != nil {
+		return fmt.Errorf("initialize enrollment rate-limit cleanup index: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit enrollment rate-limit schema: %w", err)
+	}
+	return nil
 }
 
 func (l *PostgresEnrollmentRateLimiter) Allow(ctx context.Context, clientKey string) (bool, error) {
