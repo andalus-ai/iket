@@ -49,7 +49,6 @@ func (api *ManagementAPI) enrollmentRateLimitMiddleware(next http.Handler) http.
 			return
 		}
 		if !allowed {
-			w.Header().Set("Retry-After", "1")
 			http.Error(w, "too many enrollment attempts", http.StatusTooManyRequests)
 			return
 		}
