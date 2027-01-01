@@ -21,6 +21,7 @@ const (
 // policy used by every management REST, SSE, and WebSocket endpoint.
 func (api *ManagementAPI) SetSecurityConfig(security config.SecurityConfig) {
 	security.BasicAuthUsers = cloneBasicAuthUsers(security.BasicAuthUsers)
+	security.TrustedProxyCIDRs = append([]string(nil), security.TrustedProxyCIDRs...)
 	security.BasicAuthRoles = cloneBasicAuthRoles(security.BasicAuthRoles)
 	security.ManagementCORS = cloneCORSConfig(security.ManagementCORS)
 	security.EnrollmentCORS = cloneCORSConfig(security.EnrollmentCORS)
