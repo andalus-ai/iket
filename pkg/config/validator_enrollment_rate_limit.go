@@ -1,9 +1,15 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 func validateEnrollmentRateLimit(cfg *Config) error {
 	policy := cfg.Security.EnrollmentRateLimit
+	if math.IsNaN(policy.RequestsPerSecond) || math.IsInf(policy.RequestsPerSecond, 0) {
+		return fmt.Errorf("security.enrollmentRateLimit.requestsPerSecond must be finite")
+	}
 	if policy.RequestsPerSecond < 0 {
 		return fmt.Errorf("security.enrollmentRateLimit.requestsPerSecond must not be negative")
 	}
