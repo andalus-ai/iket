@@ -38,9 +38,9 @@ func TestEnrollmentRateLimitRejectsUnsafeValues(t *testing.T) {
 	}{
 		{"negative rate", EnrollmentRateLimitConfig{RequestsPerSecond: -1}, "must not be negative"},
 		{"negative burst", EnrollmentRateLimitConfig{Burst: -1}, "must not be negative"},
-		{"too slow rate", EnrollmentRateLimitConfig{RequestsPerSecond: 0.000001}, "at least one request per day"},
+		{"too slow rate", EnrollmentRateLimitConfig{RequestsPerSecond: 0.000001}, "at least one request per hour"},
 		{"excessive rate", EnrollmentRateLimitConfig{RequestsPerSecond: 1001}, "must not exceed 1000"},
-		{"excessive burst", EnrollmentRateLimitConfig{Burst: 10001}, "must not exceed 10000"},
+		{"excessive burst", EnrollmentRateLimitConfig{Burst: 1001}, "must not exceed 1000"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
