@@ -65,7 +65,8 @@ func NewPostgresEnrollmentRateLimiter(dsn string, requestsPerSecond float64, bur
 CREATE TABLE IF NOT EXISTS iket_enrollment_rate_limit_buckets (
 	bucket_key TEXT PRIMARY KEY,
 	tokens DOUBLE PRECISION NOT NULL,
-	updated_at TIMESTAMPTZ NOT NULL
+	updated_at TIMESTAMPTZ NOT NULL,
+	last_allowed BOOLEAN NOT NULL
 )`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize enrollment rate-limit table: %w", err)
@@ -109,22 +110,33 @@ func (l *PostgresEnrollmentRateLimiter) Allow(ctx context.Context, clientKey str
 	defer cancel()
 	var allowed bool
 	err := l.db.QueryRowContext(queryCtx, `
-INSERT INTO iket_enrollment_rate_limit_buckets (bucket_key, tokens, updated_at)
-VALUES ($1, $2::double precision - 1.0, clock_timestamp())
+INSERT INTO iket_enrollment_rate_limit_buckets (bucket_key, tokens, updated_at, last_allowed)
+VALUES ($1, $2::double precision - 1.0, clock_timestamp(), TRUE)
 ON CONFLICT (bucket_key) DO UPDATE SET
-	tokens = GREATEST(
-		-1.0,
-		LEAST(
+	tokens = CASE
+		WHEN LEAST(
 			$2::double precision,
 			iket_enrollment_rate_limit_buckets.tokens +
-			GREATEST(
-				0.0,
-				EXTRACT(EPOCH FROM (clock_timestamp() - iket_enrollment_rate_limit_buckets.updated_at))::double precision
-			) * $3::double precision
+			GREATEST(0.0, EXTRACT(EPOCH FROM (clock_timestamp() - iket_enrollment_rate_limit_buckets.updated_at))::double precision) * $3::double precision
+		) >= 1.0
+		THEN LEAST(
+			$2::double precision,
+			iket_enrollment_rate_limit_buckets.tokens +
+			GREATEST(0.0, EXTRACT(EPOCH FROM (clock_timestamp() - iket_enrollment_rate_limit_buckets.updated_at))::double precision) * $3::double precision
 		) - 1.0
-	),
+		ELSE LEAST(
+			$2::double precision,
+			iket_enrollment_rate_limit_buckets.tokens +
+			GREATEST(0.0, EXTRACT(EPOCH FROM (clock_timestamp() - iket_enrollment_rate_limit_buckets.updated_at))::double precision) * $3::double precision
+		)
+	END,
+	last_allowed = LEAST(
+		$2::double precision,
+		iket_enrollment_rate_limit_buckets.tokens +
+		GREATEST(0.0, EXTRACT(EPOCH FROM (clock_timestamp() - iket_enrollment_rate_limit_buckets.updated_at))::double precision) * $3::double precision
+	) >= 1.0,
 	updated_at = clock_timestamp()
-RETURNING tokens >= 0.0
+RETURNING last_allowed
 `, bucketKey, l.burst, l.rate).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("consume enrollment rate-limit token: %w", err)
