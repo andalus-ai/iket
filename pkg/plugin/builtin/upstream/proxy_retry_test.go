@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -350,3 +351,72 @@ func TestRetryResponseWriterHijackFailsWhenUnsupported(t *testing.T) {
 	}
 }
 
+
+
+func TestInitializeValidatesMaxRetriesAsBoundedInteger(t *testing.T) {
+	valid := []struct {
+		name string
+		value interface{}
+		want int
+	}{
+		{name: "zero float", value: float64(0), want: 0},
+		{name: "max float", value: float64(maxConfiguredRetries), want: maxConfiguredRetries},
+		{name: "int", value: 2, want: 2},
+		{name: "int64", value: int64(4), want: 4},
+	}
+	for _, test := range valid {
+		t.Run(test.name, func(t *testing.T) {
+			plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+			t.Cleanup(func() { _ = plugin.Close() })
+			if err := plugin.Initialize(map[string]interface{}{"max_retries": test.value}); err != nil {
+				t.Fatalf("Initialize(%T(%v)): %v", test.value, test.value, err)
+			}
+			if plugin.maxRetries != test.want {
+				t.Fatalf("maxRetries = %d, want %d", plugin.maxRetries, test.want)
+			}
+		})
+	}
+}
+
+func TestInitializeRejectsInvalidMaxRetriesBeforeChangingActiveSettings(t *testing.T) {
+	invalid := []struct {
+		name string
+		value interface{}
+	}{
+		{name: "negative", value: float64(-1)},
+		{name: "fractional", value: float64(1.5)},
+		{name: "above cap", value: float64(maxConfiguredRetries + 1)},
+		{name: "NaN", value: math.NaN()},
+		{name: "positive infinity", value: math.Inf(1)},
+		{name: "string", value: "2"},
+		{name: "boolean", value: true},
+	}
+	for _, test := range invalid {
+		t.Run(test.name, func(t *testing.T) {
+			plugin := NewUpstreamProxyPlugin(logging.NewLogger(false))
+			t.Cleanup(func() { _ = plugin.Close() })
+			if err := plugin.Initialize(map[string]interface{}{
+				"request_timeout": "2s",
+				"max_retries": 2,
+			}); err != nil {
+				t.Fatalf("initialize baseline: %v", err)
+			}
+			beforeTimeout := plugin.Timeout()
+			beforeRetries := plugin.maxRetries
+
+			err := plugin.Initialize(map[string]interface{}{
+				"request_timeout": "3s",
+				"max_retries": test.value,
+			})
+			if err == nil {
+				t.Fatalf("Initialize accepted invalid max_retries value %T(%v)", test.value, test.value)
+			}
+			if got := plugin.Timeout(); got != beforeTimeout {
+				t.Fatalf("invalid retry config partially changed request timeout: got %s, want %s", got, beforeTimeout)
+			}
+			if plugin.maxRetries != beforeRetries {
+				t.Fatalf("invalid retry config changed maxRetries: got %d, want %d", plugin.maxRetries, beforeRetries)
+			}
+		})
+	}
+}
